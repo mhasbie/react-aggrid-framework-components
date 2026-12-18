@@ -15,6 +15,17 @@ It uses AG Grid's current *filter handlers* API (`enableFilterHandlers`), so the
 components are controlled displays paired with exported `doesFilterPass` helpers.
 See [Migrating from 0.x](#migrating-from-0x) if you are upgrading.
 
+## Demo
+
+|  |  |
+| --- | --- |
+| GitHub Pages | [mhasbie.github.io/react-aggrid-framework-components](https://mhasbie.github.io/react-aggrid-framework-components/) |
+| CodePen | [react-aggrid-framework-components example](https://codepen.io/editor/m_hasbie/pen/01a286cc-a823-74cd-9ceb-917978fedc5a) |
+
+The GitHub Pages site is served from the committed `docs/` folder. Run
+`npm run build:demo` to regenerate `docs/demo.bundle.js` after changing the
+demo source in `docs/App.jsx`.
+
 ## Installation
 
 ```bash
@@ -27,12 +38,13 @@ Install the peer dependencies (React 18/19, AG Grid 37, Typeahead 6):
 npm install --save react react-dom ag-grid-react ag-grid-community react-bootstrap-typeahead
 ```
 
-Include the CSS files in your project — AG Grid theme CSS, Typeahead CSS, and
-your app's Bootstrap CSS (the multi-select components render Bootstrap markup):
+Include the Typeahead CSS and your app's Bootstrap CSS (the multi-select
+components render Bootstrap markup). For AG Grid theming, import a Theming API
+theme such as `themeQuartz` from `ag-grid-community` and pass it to the grid's
+`theme` option (see the usage example) — in AG Grid 37 the legacy
+`ag-grid.css` / `ag-theme-*` CSS files must not be loaded alongside it:
 
 ```javascript
-import 'ag-grid-community/styles/ag-grid.css';
-import 'ag-grid-community/styles/ag-theme-quartz.css';
 import 'react-bootstrap-typeahead/css/Typeahead.css';
 // Bootstrap 5 apps: also add the bs5 variant
 // import 'react-bootstrap-typeahead/css/Typeahead.bs5.css';
@@ -43,7 +55,7 @@ import 'react-bootstrap-typeahead/css/Typeahead.css';
 ```javascript
 import { useState } from 'react';
 import { AgGridProvider, AgGridReact } from 'ag-grid-react';
-import { ClientSideRowModelModule, CustomFilterModule } from 'ag-grid-community';
+import { ClientSideRowModelModule, CustomFilterModule, themeQuartz } from 'ag-grid-community';
 import {
 	SelectFilter,
 	SelectFloatingFilter,
@@ -52,8 +64,6 @@ import {
 	selectFilterDoesFilterPass,
 	multiSelectFilterDoesFilterPass,
 } from 'react-aggrid-framework-components';
-import 'ag-grid-community/styles/ag-grid.css';
-import 'ag-grid-community/styles/ag-theme-quartz.css';
 import 'react-bootstrap-typeahead/css/Typeahead.css';
 
 const modules = [ClientSideRowModelModule, CustomFilterModule];
@@ -108,8 +118,9 @@ export default function App() {
 
 	return (
 		<AgGridProvider modules={modules}>
-			<div className="ag-theme-quartz" style={{ width: '100%', height: 250 }}>
+			<div style={{ width: '100%', height: 250 }}>
 				<AgGridReact
+					theme={themeQuartz}
 					rowData={rowData}
 					columnDefs={columnDefs}
 					enableFilterHandlers

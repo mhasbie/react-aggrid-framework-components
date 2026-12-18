@@ -1,0 +1,25 @@
+body {
+	padding-top: 56px;
+}
+
+.grid-frame {
+	height: 450px;
+}
+
+.grid-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
+.filter-model {
+	max-height: 300px;
+	overflow-y: auto;
+	margin-bottom: 0;
+}
+
+@media (max-width: 767.98px) {
+	.grid-frame {
+		height: 400px;
+	}
+}
