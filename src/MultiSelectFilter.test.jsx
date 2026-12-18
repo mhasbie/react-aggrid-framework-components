@@ -89,4 +89,16 @@ describe('MultiSelectFloatingFilter', () => {
 		);
 		expect(screen.getByRole('button', { name: 'Durian' })).toBeInTheDocument();
 	});
+
+	it('derives the field name from the column prop when colDef is absent (AG Grid 37 floating params)', () => {
+		render(
+			<MultiSelectFloatingFilter
+				model={null}
+				onModelChange={vi.fn()}
+				column={{ getColDef: () => colDef }}
+				options={fruit}
+			/>
+		);
+		expect(screen.getByPlaceholderText('Select Fruit...')).toBeInTheDocument();
+	});
 });

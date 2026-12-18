@@ -66,4 +66,18 @@ describe('SelectFloatingFilter', () => {
 		);
 		expect(screen.getByRole('option', { name: 'Lemon' })).toBeInTheDocument();
 	});
+
+	it('derives the field name from the column prop when colDef is absent (AG Grid 37 floating params)', () => {
+		render(
+			<SelectFloatingFilter
+				model={null}
+				onModelChange={vi.fn()}
+				column={{ getColDef: () => colDef }}
+				options={fruit}
+			/>
+		);
+		const select = screen.getByRole('combobox');
+		expect(select).toHaveAttribute('aria-label', 'Select Fruit');
+		expect(screen.getByRole('option', { name: 'Select Fruit...' })).toBeInTheDocument();
+	});
 });

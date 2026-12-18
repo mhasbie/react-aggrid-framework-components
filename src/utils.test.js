@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
 	capitalize,
 	getFieldName,
+	resolveFieldName,
 	toOptionSets,
 	selectFilterDoesFilterPass,
 	multiSelectFilterDoesFilterPass,
@@ -26,6 +27,26 @@ describe('capitalize / getFieldName', () => {
 		expect(getFieldName({ field: 'fruit', headerName: 'Citrus?' })).toBe('Citrus?');
 		expect(getFieldName({ field: 'fruit' })).toBe('Fruit');
 		expect(getFieldName(undefined)).toBe('');
+	});
+});
+
+describe('resolveFieldName', () => {
+	const column = { getColDef: () => ({ field: 'citrus', headerName: 'Citrus ?' }) };
+
+	it('prefers an explicit colDef', () => {
+		expect(resolveFieldName({ field: 'fruit', headerName: 'Fruit' }, column)).toBe('Fruit');
+	});
+
+	it('falls back to column.getColDef() when colDef is missing or empty', () => {
+		// AG Grid 37 floating filter params carry `column` but no `colDef`.
+		expect(resolveFieldName(undefined, column)).toBe('Citrus ?');
+		expect(resolveFieldName({}, column)).toBe('Citrus ?');
+		expect(resolveFieldName(null, { getColDef: () => ({ field: 'fruit' }) })).toBe('Fruit');
+	});
+
+	it('returns empty string without a usable colDef or column', () => {
+		expect(resolveFieldName(undefined, undefined)).toBe('');
+		expect(resolveFieldName(undefined, {})).toBe('');
 	});
 });
 

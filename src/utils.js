@@ -13,6 +13,19 @@ export function getFieldName(colDef) {
 	return colDef.headerName || capitalize(colDef.field);
 }
 
+// AG Grid 37 main filter params include `colDef`, but floating filter
+// params (`FloatingFilterDisplayParams`) do not — they carry the `column`
+// object instead. Prefer an explicit colDef (manual rendering, tests) and
+// fall back to `column.getColDef()` so floating filters can name their field.
+export function resolveFieldName(colDef, column) {
+	const fromColDef = getFieldName(colDef);
+	if (fromColDef) return fromColDef;
+	if (column && typeof column.getColDef === 'function') {
+		return getFieldName(column.getColDef());
+	}
+	return '';
+}
+
 // `options` is a plain `{ key: label }` map (the public filterParams API,
 // unchanged since 0.x). Typeahead wants `[{ key, name }]`.
 export function toOptionSets(options) {

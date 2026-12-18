@@ -64,3 +64,8 @@ This is a breaking release — see the migration notes in the README.
   active filter with an empty value.
 - Main filters no longer mutate component state directly when a model is
   restored; state is fully controlled by AG Grid via props.
+- Floating filters now show the correct field name in their placeholder and
+  `aria-label` (e.g. `Select Fruit...`). AG Grid 37 floating filter params
+  carry `column` but no `colDef`, so `SelectFloatingFilter` and
+  `MultiSelectFloatingFilter` now resolve the name via
+  `column.getColDef()`; previously they rendered a bare `Select ...`.

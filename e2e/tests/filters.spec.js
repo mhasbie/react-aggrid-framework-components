@@ -77,9 +77,12 @@ test('smoke: grid, headers and floating controls render', async ({ page }) => {
 	await expect(page.getByRole('columnheader', { name: 'Fruit' })).toBeVisible();
 	await expect(page.getByRole('columnheader', { name: 'Citrus ?' })).toBeVisible();
 
-	// Floating select for citrus: placeholder + Yes/No options.
+	// Floating select for citrus: placeholder + Yes/No options. The field
+	// name comes from column.getColDef() — AG Grid 37 floating params carry
+	// no colDef, so this guards the resolveFieldName fallback.
+	await expect(floatingSelect(page)).toHaveAttribute('aria-label', 'Select Citrus ?');
 	await expect(floatingSelect(page).locator('option')).toHaveText([
-		'Select ...',
+		'Select Citrus ?...',
 		'Yes',
 		'No',
 	]);
@@ -87,7 +90,7 @@ test('smoke: grid, headers and floating controls render', async ({ page }) => {
 
 	// Floating typeahead for fruit.
 	await expect(floatingTypeahead(page)).toBeVisible();
-	await expect(floatingTypeahead(page)).toHaveAttribute('placeholder', /^Select/);
+	await expect(floatingTypeahead(page)).toHaveAttribute('placeholder', 'Select Fruit...');
 
 	await expectModel(page, {});
 });
