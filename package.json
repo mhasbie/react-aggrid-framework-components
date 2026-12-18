@@ -19,6 +19,7 @@
   "scripts": {
     "build": "rollup -c",
     "test": "vitest run",
+    "test:unit": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "prepublishOnly": "npm run test && npm run build"
