@@ -1,9 +1,9 @@
 # react-aggrid-framework-components
 
 [![version](https://img.shields.io/npm/v/react-aggrid-framework-components.svg?style=plastic)](http://npm.im/react-aggrid-framework-components)
-[![MIT License](https://img.shields.io/npm/l/react-aggrid-framework-components.svg?style=plastic)](http://opensource.org/licenses/MIT)
 [![downloads](https://img.shields.io/npm/dt/react-aggrid-framework-components.svg?style=plastic)](http://npm-stat.com/charts.html?package=react-aggrid-framework-components&from=2018-01-01)
 [![issues](https://img.shields.io/github/issues/mhasbie/react-aggrid-framework-components.svg?style=plastic)](https://github.com/mhasbie/react-aggrid-framework-components/issues)
+[![MIT License](https://img.shields.io/npm/l/react-aggrid-framework-components.svg?style=plastic)](http://opensource.org/licenses/MIT)
 
 [Ag-Grid](https://www.ag-grid.com/) custom built framework components for [ag-grid-react](https://www.npmjs.com/package/ag-grid-react).
 

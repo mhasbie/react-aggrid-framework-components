@@ -28,6 +28,7 @@
     "type": "git",
     "url": "git+https://github.com/mhasbie/react-aggrid-framework-components.git"
   },
+  "homepage": "https://mhasbie.github.io/react-aggrid-framework-components/",
   "keywords": [
     "react",
     "aggrid",
