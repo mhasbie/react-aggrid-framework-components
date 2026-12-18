@@ -15989,6 +15989,9 @@ ${css}`;
     return nextInstanceId++;
   }
   var RefPlaceholder = null;
+  function _isComponent(item) {
+    return typeof (item == null ? void 0 : item.getGui) === "function";
+  }
   var CssClassManager = class {
     constructor(getGui) {
       this.cssClassStates = {};
@@ -16059,11 +16062,26 @@ ${css}`;
   function _setAriaLevel(element, level) {
     _toggleAriaAttribute(element, "level", level);
   }
+  function _setAriaDisabled(element, disabled) {
+    _toggleAriaAttribute(element, "disabled", disabled);
+  }
+  function _setAriaReadOnly(element, readOnly) {
+    _setAriaAttribute(element, "readonly", readOnly);
+  }
   function _setAriaHidden(element, hidden) {
     _toggleAriaAttribute(element, "hidden", hidden);
   }
+  function _setAriaActiveDescendant(element, descendantId) {
+    _toggleAriaAttribute(element, "activedescendant", descendantId);
+  }
   function _setAriaExpanded(element, expanded) {
     _setAriaAttribute(element, "expanded", expanded);
+  }
+  function _setAriaSetSize(element, setsize) {
+    _setAriaAttribute(element, "setsize", setsize);
+  }
+  function _setAriaPosInSet(element, position) {
+    _setAriaAttribute(element, "posinset", position);
   }
   function _setAriaRowIndex(element, rowIndex) {
     _setAriaAttribute(element, "rowindex", rowIndex);
@@ -16073,6 +16091,12 @@ ${css}`;
   }
   function _setAriaColSpan(element, colSpan) {
     _toggleAriaAttribute(element, "colspan", colSpan);
+  }
+  function _setAriaSelected(element, selected) {
+    _toggleAriaAttribute(element, "selected", selected);
+  }
+  function _setAriaControls(controllerElement, controlledId) {
+    _toggleAriaAttribute(controllerElement, "controls", controlledId);
   }
   function _setAriaOwns(ownerElement, ownedId) {
     _toggleAriaAttribute(ownerElement, "owns", ownedId);
@@ -21247,6 +21271,47 @@ ${inheritanceCss}}
       func.apply(context, args);
     };
   }
+  var DEFAULT_TYPE_AHEAD_TIMEOUT_MS = 1e3;
+  var normaliseForTypeAhead = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
+  var AgTypeAhead = class {
+    constructor(timeoutMs = DEFAULT_TYPE_AHEAD_TIMEOUT_MS) {
+      this.timeoutMs = timeoutMs;
+      this.typedText = "";
+      this.lastTypedTime = 0;
+    }
+    isActive() {
+      return this.typedText !== "" && Date.now() - this.lastTypedTime <= this.timeoutMs;
+    }
+    reset() {
+      this.typedText = "";
+    }
+    /**
+     * A repeated character cycles through the options starting with it; other text matches the first option starting with it.
+     * @returns The index of the matching option, `-1` when none matches, or `null` when the key types no text.
+     */
+    type(char, optionCount, getOptionText, highlightedIndex) {
+      var _a6;
+      const typedChar = normaliseForTypeAhead(char);
+      if (typedChar === "") {
+        return null;
+      }
+      const typedText = (this.isActive() ? this.typedText : "") + typedChar;
+      this.typedText = typedText;
+      this.lastTypedTime = Date.now();
+      const firstChar = typedText[0];
+      const isCycling = typedText === firstChar.repeat(typedText.length);
+      const searchText = isCycling ? firstChar : typedText;
+      const startIdx = isCycling ? highlightedIndex + 1 : 0;
+      for (let i = 0; i < optionCount; ++i) {
+        const idx = (startIdx + i) % optionCount;
+        const optionText = normaliseForTypeAhead(String((_a6 = getOptionText(idx)) != null ? _a6 : "").trimStart());
+        if (optionText.startsWith(searchText)) {
+          return idx;
+        }
+      }
+      return -1;
+    }
+  };
   function _isEventFromPrintableCharacter(event) {
     var _a6;
     if (event.altKey || event.ctrlKey || event.metaKey) {
@@ -21306,6 +21371,8 @@ ${inheritanceCss}}
   var __agSuperclass_BaseEventService = BaseEventService;
   var __agSuperclass_BaseAriaAnnouncementService = BaseAriaAnnouncementService;
   var __agSuperclass_BasePopupService = BasePopupService;
+  var __agSuperclass_AgAbstractComponent3 = AgAbstractComponent;
+  var __agSuperclass_AgAbstractComponent4 = AgAbstractComponent;
   var __agSuperclass_AgTabGuardCtrl = AgTabGuardCtrl;
   var DefaultColumnTypes = {
     numericColumn: {
@@ -24682,6 +24749,9 @@ ${inheritanceCss}}
       ctrl.addDestroyFunc(() => this.removeDropTarget(dropTarget));
     }
   };
+  function isCombinedFilterModel(model) {
+    return !!model.operator;
+  }
   var PositionableFeature = class extends __agSuperclass_AgPositionableFeature {
   };
   var Component = class extends __agSuperclass_AgAbstractComponent {
@@ -24853,6 +24923,21 @@ ${inheritanceCss}}
   var PRESET_DATE_FILTER_TYPES = Object.keys(
     presetDateFilterTypeRelativeFromToMap
   );
+  function filterCallbackParams(gos, column, source) {
+    return _addGridCommonParams(gos, { column, colDef: column.getColDef(), source });
+  }
+  function isBelowConditionFloor(count) {
+    return count < 1 || Number.isNaN(count);
+  }
+  function getConditionLimit(maxNumConditions) {
+    if (typeof maxNumConditions !== "number") {
+      return null;
+    }
+    return isBelowConditionFloor(maxNumConditions) ? 1 : Math.floor(maxNumConditions);
+  }
+  function removeItems(items, startPosition, deleteCount) {
+    return deleteCount == null ? items.splice(startPosition) : items.splice(startPosition, deleteCount);
+  }
   function _isBlank(cellValue) {
     var _a6;
     if (typeof cellValue === "string") {
@@ -24861,12 +24946,87 @@ ${inheritanceCss}}
     }
     return cellValue == null;
   }
+  function _hasValue(cellValue) {
+    return !_isBlank(cellValue);
+  }
+  function getDefaultJoinOperator(defaultJoinOperator) {
+    return defaultJoinOperator === "AND" || defaultJoinOperator === "OR" ? defaultJoinOperator : "AND";
+  }
+  function evaluateCustomFilter(customFilterOption, values, cellValue, gos, column) {
+    const predicate = customFilterOption == null ? void 0 : customFilterOption.predicate;
+    if (predicate != null && !values.some((v) => v == null)) {
+      return predicate(values, cellValue, filterCallbackParams(gos, column, "columnFilter"));
+    }
+  }
+  function validateAndUpdateConditions(log, conditions, maxNumConditions) {
+    let numConditions = conditions.length;
+    if (numConditions > maxNumConditions) {
+      conditions.splice(maxNumConditions);
+      log.warn(78);
+      numConditions = maxNumConditions;
+    }
+    return numConditions;
+  }
   var zeroInputTypes = /* @__PURE__ */ new Set([
     "empty",
     "notBlank",
     "blank",
     ...PRESET_DATE_FILTER_TYPES
   ]);
+  var REQUIRED_OPTION_PROPERTIES = ["displayKey", "displayName", "predicate"];
+  var _ADVANCED_FILTER_ONLY_OPTIONS = {
+    isAnyOf: true,
+    isNoneOf: true,
+    true: true,
+    false: true
+  };
+  function _classifyFilterOptions(configuredOptions, warnMissing, excludedKeys) {
+    var _a6;
+    const offered = /* @__PURE__ */ new Map();
+    const customOptions = /* @__PURE__ */ new Map();
+    for (let i = 0, len = configuredOptions.length; i < len; ++i) {
+      const option = configuredOptions[i];
+      if (option == null) {
+        continue;
+      } else if (typeof option === "string") {
+        if (excludedKeys && _getOwn(excludedKeys, option)) {
+          continue;
+        }
+        offered.set(option, (_a6 = offered.get(option)) != null ? _a6 : option);
+      } else {
+        const missing = REQUIRED_OPTION_PROPERTIES.filter((name) => option[name] == null);
+        if (missing.length) {
+          warnMissing(missing);
+          continue;
+        }
+        const key = option.displayKey;
+        offered.set(key, option);
+        customOptions.set(key, option);
+      }
+    }
+    return { offered, customOptions };
+  }
+  function _getCustomOptionDisplayName(option, translate) {
+    const displayKey = String(option.displayKey);
+    return translate(displayKey, option.displayName).trim() || displayKey.trim();
+  }
+  function _getCustomOptionNumberOfInputs(option) {
+    var _a6;
+    const count = Math.trunc((_a6 = option.numberOfInputs) != null ? _a6 : 1);
+    return count > 0 ? Math.min(count, 2) : 0;
+  }
+  function getNumberOfInputs(type, optionsFactory) {
+    const customOpts = optionsFactory.getCustomOption(type);
+    if (customOpts) {
+      return _getCustomOptionNumberOfInputs(customOpts);
+    }
+    if (type && zeroInputTypes.has(type)) {
+      return 0;
+    } else if (type === "inRange") {
+      return 2;
+    }
+    return 1;
+  }
   var MONTH_LOCALE_TEXT = {
     january: "January",
     february: "February",
@@ -25285,6 +25445,15 @@ ${inheritanceCss}}
     minValueValidation: (variableValues) => `Must be greater than or equal to ${variableValues[0]}`,
     maxValueValidation: (variableValues) => `Must be less than or equal to ${variableValues[0]}`
   };
+  function isFilterLocaleTextKey(key) {
+    return _hasOwn(FILTER_LOCALE_TEXT, key);
+  }
+  function translateFilterOptionKey(bean, key) {
+    if (key == null) {
+      return "";
+    }
+    return isFilterLocaleTextKey(key) ? translateForFilter(bean, key) : bean.getLocaleTextFunc()(key, key);
+  }
   function translateForFilter(bean, key, variableValues) {
     return _translate(bean, FILTER_LOCALE_TEXT, key, variableValues);
   }
@@ -25301,6 +25470,24 @@ ${inheritanceCss}}
   function _isUseApplyButton(params) {
     var _a6, _b3;
     return ((_b3 = (_a6 = params.buttons) == null ? void 0 : _a6.indexOf("apply")) != null ? _b3 : -1) >= 0;
+  }
+  function translateFilterOption(bean, optionsFactory, filterOptionKey) {
+    const customOption = optionsFactory.getCustomOption(filterOptionKey);
+    return customOption ? bean.getLocaleTextFunc()(customOption.displayKey, customOption.displayName) : translateFilterOptionKey(bean, filterOptionKey);
+  }
+  function getPlaceholderText(bean, filterPlaceholder, defaultPlaceholder, filterOptionKey, optionsFactory) {
+    let placeholder = translateForFilter(bean, defaultPlaceholder);
+    if (typeof filterPlaceholder === "function") {
+      const filterOption = translateFilterOption(bean, optionsFactory, filterOptionKey);
+      placeholder = filterPlaceholder({
+        filterOptionKey,
+        filterOption,
+        placeholder
+      });
+    } else if (typeof filterPlaceholder === "string") {
+      placeholder = filterPlaceholder;
+    }
+    return placeholder;
   }
   var ProvidedFilter = class extends Component {
     constructor(filterNameKey, cssIdentifier) {
@@ -57346,6 +57533,950 @@ ${inheritanceCss}}
     selector: "AG-INPUT-TEXT-FIELD",
     component: AgInputTextField
   };
+  var agList_default = ".ag-list-item{align-items:center;display:flex;height:var(--ag-list-item-height);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;&:where(.ag-selected-item){background-color:var(--ag-selected-row-background-color,var(--ag-row-hover-color));@media (forced-colors:active){background-color:SelectedItem}}&.ag-active-item{box-shadow:inset var(--ag-list-item-focus-shadow);@media (forced-colors:active){outline:2px solid CanvasText;outline-offset:-2px}}}.ag-list-item:where(:not(.ag-selected-item)):hover{background-image:linear-gradient(var(--ag-row-hover-color),var(--ag-row-hover-color))}.ag-list-item-tick{display:flex;margin-inline-start:auto;padding-inline-end:var(--ag-spacing);visibility:hidden;--ag-icon-color:var(--ag-list-item-selected-icon-color)}:where(.ag-selected-item) .ag-list-item-tick{visibility:visible}";
+  var ACTIVE_CLASS = "ag-active-item";
+  var getAgListElement = (cssIdentifier, label) => ({
+    tag: "div",
+    cls: `ag-list-item ag-${cssIdentifier}-list-item`,
+    attrs: { role: "option" },
+    children: [
+      {
+        tag: "span",
+        cls: `ag-list-item-text ag-${cssIdentifier}-list-item-text`,
+        ref: "eText",
+        children: label
+      },
+      {
+        tag: "span",
+        cls: "ag-list-item-tick",
+        ref: "eTick",
+        attrs: { "aria-hidden": "true" }
+      }
+    ]
+  });
+  var AgListItem = class extends __agSuperclass_AgAbstractComponent3 {
+    constructor(cssIdentifier, label, value) {
+      super(getAgListElement(cssIdentifier, label));
+      this.cssIdentifier = cssIdentifier;
+      this.label = label;
+      this.value = value;
+      this.eText = RefPlaceholder;
+      this.eTick = RefPlaceholder;
+    }
+    postConstruct() {
+      this.getGui().id = `ag-${this.cssIdentifier}-list-item-${this.getCompId()}`;
+      const eIcon = this.beans.iconSvc.createIconNoSpan("selectSelected");
+      if (eIcon) {
+        this.eTick.appendChild(eIcon);
+      }
+      this.createTooltip();
+      this.addEventListeners();
+    }
+    setHighlighted(highlighted) {
+      const eGui = this.getGui();
+      eGui.classList.toggle(ACTIVE_CLASS, highlighted);
+      this.dispatchLocalEvent({
+        type: "itemHighlighted",
+        highlighted
+      });
+    }
+    setSelected(selected) {
+      const eGui = this.getGui();
+      eGui.classList.toggle("ag-selected-item", selected);
+      _setAriaSelected(eGui, selected);
+    }
+    getId() {
+      return this.getGui().id;
+    }
+    getHeight() {
+      return this.getGui().clientHeight;
+    }
+    getTickWidthAdjustment() {
+      const { eText, eTick } = this;
+      const overflow = eText.scrollWidth - eText.clientWidth;
+      return overflow > 0 && overflow <= eTick.clientWidth ? overflow : 0;
+    }
+    setIndex(idx, setSize) {
+      const eGui = this.getGui();
+      _setAriaPosInSet(eGui, idx);
+      _setAriaSetSize(eGui, setSize);
+    }
+    createTooltip() {
+      const tooltipCtrl = {
+        getTooltip: () => ({
+          value: this.label,
+          params: { value: this.value, valueFormatted: this.label }
+        }),
+        getGui: () => this.getGui(),
+        getLocation: () => "listItem",
+        // only show tooltips for items where the text cannot be fully displayed
+        shouldDisplayTooltip: () => _isHorizontalScrollShowing(this.eText)
+      };
+      const tooltipFeature = this.createOptionalManagedBean(
+        this.beans.registry.createDynamicBean(
+          "highlightTooltipFeature",
+          false,
+          tooltipCtrl,
+          this
+        )
+      );
+      if (tooltipFeature) {
+        this.tooltipFeature = tooltipFeature;
+      }
+    }
+    addEventListeners() {
+      const parentComponent = this.getParentComponent();
+      if (!parentComponent) {
+        return;
+      }
+      this.addGuiEventListener("mousedown", (e3) => {
+        e3.preventDefault();
+        e3.stopPropagation();
+        parentComponent.setValue(this.value);
+      });
+    }
+  };
+  var AgList = class extends __agSuperclass_AgAbstractComponent4 {
+    constructor(cssIdentifier = "default", variant) {
+      super({
+        tag: "div",
+        cls: `ag-list ag-${cssIdentifier}-list` + (variant ? ` ag-${variant}-${cssIdentifier}-list` : "")
+      });
+      this.cssIdentifier = cssIdentifier;
+      this.options = [];
+      this.listItems = [];
+      this.highlightedItem = null;
+      this.typeAhead = new AgTypeAhead();
+      this.selectedIndex = -1;
+      this.registerCSS(agList_default);
+    }
+    handleKeyDown(e3) {
+      const key = e3.key;
+      switch (key) {
+        case KeyCode.ENTER:
+          if (!this.highlightedItem) {
+            this.setValue(this.getValue());
+          } else {
+            const pos = this.listItems.indexOf(this.highlightedItem);
+            this.setValueByIndex(pos);
+          }
+          break;
+        case KeyCode.DOWN:
+        case KeyCode.UP:
+          e3.preventDefault();
+          this.navigate(key);
+          break;
+        case KeyCode.PAGE_DOWN:
+        case KeyCode.PAGE_UP:
+        case KeyCode.PAGE_HOME:
+        case KeyCode.PAGE_END:
+          e3.preventDefault();
+          this.navigateToPage(key);
+          break;
+      }
+    }
+    hasActiveTypeAhead() {
+      return this.typeAhead.isActive();
+    }
+    resetInputTracking() {
+      this.typeAhead.reset();
+    }
+    typeCharacter(char) {
+      const { options: options2, listItems, highlightedItem } = this;
+      const highlightedIdx = highlightedItem ? listItems.indexOf(highlightedItem) : -1;
+      const matchIdx = this.typeAhead.type(char, options2.length, (idx) => options2[idx].text, highlightedIdx);
+      if (matchIdx == null) {
+        return;
+      }
+      if (matchIdx === -1) {
+        return;
+      }
+      this.highlightItem(listItems[matchIdx]);
+    }
+    addOptions(listOptions) {
+      for (const listOption of listOptions) {
+        this.addOption(listOption);
+      }
+      return this;
+    }
+    addOption(listOption) {
+      var _a6;
+      const { value, text } = listOption;
+      const valueToRender = String((_a6 = text != null ? text : value) != null ? _a6 : "");
+      this.options.push({ value, text: valueToRender });
+      this.renderOption(value, valueToRender);
+      this.updateIndices();
+      return this;
+    }
+    clearOptions() {
+      this.options = [];
+      this.reset(true);
+      for (const item of this.listItems) {
+        item.destroy();
+      }
+      _clearElement(this.getGui());
+      this.listItems = [];
+      this.refreshAriaRole();
+    }
+    updateOptions(listOptions) {
+      const needsUpdate = this.options !== listOptions;
+      if (needsUpdate) {
+        this.clearOptions();
+        this.addOptions(listOptions);
+      }
+      return needsUpdate;
+    }
+    setValue(value, silent) {
+      if (this.value === value) {
+        this.fireItemSelected();
+        return this;
+      }
+      if (value == null) {
+        this.reset(silent);
+        return this;
+      }
+      const idx = this.options.findIndex((option) => option.value === value);
+      if (idx !== -1) {
+        const option = this.options[idx];
+        this.value = option.value;
+        this.displayValue = option.text;
+        this.setSelectedIndex(idx);
+        this.highlightItem(this.listItems[idx]);
+        if (!silent) {
+          this.fireChangeEvent();
+        }
+      }
+      return this;
+    }
+    setValueByIndex(idx) {
+      return this.setValue(this.options[idx].value);
+    }
+    getValue() {
+      return this.value;
+    }
+    getDisplayValue() {
+      return this.displayValue;
+    }
+    getTickWidthAdjustment() {
+      const { listItems } = this;
+      let adjustment = 0;
+      for (let i = 0, len = listItems.length; i < len; ++i) {
+        adjustment = Math.max(adjustment, listItems[i].getTickWidthAdjustment());
+      }
+      return adjustment;
+    }
+    refreshHighlighted() {
+      this.clearHighlighted();
+      const item = this.listItems[Math.max(this.selectedIndex, 0)];
+      if (item) {
+        this.highlightItem(item);
+      }
+    }
+    highlightItem(item) {
+      const itemEl = item.getGui();
+      if (!_isVisible(itemEl)) {
+        return;
+      }
+      this.setHighlightedItem(item);
+      const eGui = this.getGui();
+      const { scrollTop, clientHeight } = eGui;
+      const { offsetTop, offsetHeight } = itemEl;
+      if (offsetTop + offsetHeight > scrollTop + clientHeight || offsetTop < scrollTop) {
+        itemEl.scrollIntoView({ block: "nearest" });
+      }
+    }
+    hideItemTooltip() {
+      var _a6, _b3;
+      (_b3 = (_a6 = this.highlightedItem) == null ? void 0 : _a6.tooltipFeature) == null ? void 0 : _b3.attemptToHideTooltip();
+    }
+    destroy() {
+      this.hideItemTooltip();
+      super.destroy();
+    }
+    reset(silent) {
+      this.value = null;
+      this.displayValue = null;
+      this.setSelectedIndex(-1);
+      this.clearHighlighted();
+      if (!silent) {
+        this.fireChangeEvent();
+      }
+    }
+    setSelectedIndex(index2) {
+      var _a6, _b3;
+      (_a6 = this.listItems[this.selectedIndex]) == null ? void 0 : _a6.setSelected(false);
+      (_b3 = this.listItems[index2]) == null ? void 0 : _b3.setSelected(true);
+      this.selectedIndex = index2;
+    }
+    clearHighlighted() {
+      this.setHighlightedItem(null);
+    }
+    setHighlightedItem(item) {
+      var _a6;
+      const previousItem = this.highlightedItem;
+      previousItem == null ? void 0 : previousItem.setHighlighted(false);
+      item == null ? void 0 : item.setHighlighted(true);
+      this.highlightedItem = item;
+      if (previousItem !== item) {
+        this.dispatchLocalEvent({
+          type: "activeItemChanged",
+          activeId: (_a6 = item == null ? void 0 : item.getId()) != null ? _a6 : null
+        });
+      }
+    }
+    renderOption(value, text) {
+      const item = new AgListItem(this.cssIdentifier, text, value);
+      item.setParentComponent(this);
+      const listItem = this.createManagedBean(item);
+      listItem.setSelected(false);
+      this.listItems.push(listItem);
+      this.getGui().appendChild(listItem.getGui());
+    }
+    navigate(key) {
+      const isDown = key === KeyCode.DOWN;
+      let itemToHighlight;
+      const { listItems, highlightedItem } = this;
+      if (!highlightedItem) {
+        itemToHighlight = isDown ? listItems[0] : _last(listItems);
+      } else {
+        const currentIdx = listItems.indexOf(highlightedItem);
+        let nextPos = currentIdx + (isDown ? 1 : -1);
+        nextPos = Math.max(0, Math.min(nextPos, listItems.length - 1));
+        itemToHighlight = listItems[nextPos];
+      }
+      if (itemToHighlight) {
+        this.highlightItem(itemToHighlight);
+      }
+    }
+    navigateToPage(key) {
+      const { listItems, highlightedItem } = this;
+      if (!highlightedItem || listItems.length === 0) {
+        return;
+      }
+      const currentIdx = listItems.indexOf(highlightedItem);
+      const rowCount = this.options.length - 1;
+      const itemHeight = listItems[0].getHeight();
+      const pageSize = Math.floor(this.getGui().clientHeight / itemHeight);
+      let newIndex = -1;
+      if (key === KeyCode.PAGE_HOME) {
+        newIndex = 0;
+      } else if (key === KeyCode.PAGE_END) {
+        newIndex = rowCount;
+      } else if (key === KeyCode.PAGE_DOWN) {
+        newIndex = Math.min(currentIdx + pageSize, rowCount);
+      } else if (key === KeyCode.PAGE_UP) {
+        newIndex = Math.max(currentIdx - pageSize, 0);
+      }
+      if (newIndex === -1) {
+        return;
+      }
+      this.highlightItem(listItems[newIndex]);
+    }
+    refreshAriaRole() {
+      _setAriaRole(this.getGui(), this.options.length === 0 ? "presentation" : "listbox");
+    }
+    updateIndices() {
+      this.refreshAriaRole();
+      const listItems = this.listItems;
+      const len = listItems.length;
+      listItems.forEach((item, idx) => {
+        item.setIndex(idx + 1, len);
+      });
+    }
+    fireChangeEvent() {
+      this.dispatchLocalEvent({ type: "fieldValueChanged" });
+      this.fireItemSelected();
+    }
+    fireItemSelected() {
+      this.dispatchLocalEvent({ type: "selectedItem" });
+    }
+  };
+  var agPickerField_default = ".ag-picker-field-display{flex:1 1 auto}.ag-picker-field{align-items:center;display:flex}.ag-picker-field-icon{border:0;cursor:pointer;display:flex;margin:0;padding:0}.ag-picker-field-wrapper{background-color:var(--ag-picker-button-background-color);border:var(--ag-picker-button-border);border-radius:var(--ag-picker-button-border-radius);min-height:var(--ag-picker-field-height);overflow:hidden;&:where(.invalid){background-color:var(--ag-input-invalid-background-color);border:var(--ag-input-invalid-border);color:var(--ag-input-invalid-text-color)}}.ag-picker-field-wrapper:where(.ag-picker-has-focus),.ag-picker-field-wrapper:where(:focus-within){background-color:var(--ag-picker-button-focus-background-color);border:var(--ag-picker-button-focus-border);box-shadow:var(--ag-focus-shadow);&:where(.invalid){box-shadow:var(--ag-focus-error-shadow)}@media (forced-colors:active){outline:2px solid Highlight}}.ag-picker-field-wrapper:disabled{opacity:.5}";
+  var AgPickerFieldElement = {
+    tag: "div",
+    cls: "ag-picker-field",
+    role: "presentation",
+    children: [
+      { tag: "div", ref: "eLabel" },
+      {
+        tag: "div",
+        ref: "eWrapper",
+        cls: "ag-wrapper ag-picker-field-wrapper ag-picker-collapsed",
+        children: [
+          { tag: "div", ref: "eDisplayField", cls: "ag-picker-field-display" },
+          { tag: "div", ref: "eIcon", cls: "ag-picker-field-icon", attrs: { "aria-hidden": "true" } }
+        ]
+      }
+    ]
+  };
+  var AgPickerField = class extends AgAbstractField {
+    constructor(config) {
+      var _a6, _b3;
+      super(config, (_a6 = config == null ? void 0 : config.template) != null ? _a6 : AgPickerFieldElement, (_b3 = config == null ? void 0 : config.agComponents) != null ? _b3 : [], config == null ? void 0 : config.className);
+      this.isPickerDisplayed = false;
+      this.skipClick = false;
+      this.pickerGap = 4;
+      this.hideCurrentPicker = null;
+      this.eLabel = RefPlaceholder;
+      this.eWrapper = RefPlaceholder;
+      this.eDisplayField = RefPlaceholder;
+      this.eIcon = RefPlaceholder;
+      this.registerCSS(agPickerField_default);
+      this.ariaRole = config == null ? void 0 : config.ariaRole;
+      this.fitDropdownToContent = !!(config == null ? void 0 : config.fitDropdownToContent);
+      this.onPickerFocusIn = this.onPickerFocusIn.bind(this);
+      this.onPickerFocusOut = this.onPickerFocusOut.bind(this);
+      if (!config) {
+        return;
+      }
+      const { pickerGap, maxPickerHeight, variableWidth, minPickerWidth, maxPickerWidth } = config;
+      if (pickerGap != null) {
+        this.pickerGap = pickerGap;
+      }
+      this.variableWidth = !!variableWidth;
+      if (maxPickerHeight != null) {
+        this.setPickerMaxHeight(maxPickerHeight);
+      }
+      if (minPickerWidth != null) {
+        this.setPickerMinWidth(minPickerWidth);
+      }
+      if (maxPickerWidth != null) {
+        this.setPickerMaxWidth(maxPickerWidth);
+      }
+    }
+    postConstruct() {
+      super.postConstruct();
+      this.setupAria();
+      const displayId = `ag-${this.getCompId()}-display`;
+      this.eDisplayField.setAttribute("id", displayId);
+      const ariaEl = this.getAriaElement();
+      _addManagedElementListeners(this, ariaEl, { keydown: this.onKeyDown.bind(this) });
+      _addManagedElementListeners(this, this.eLabel, { mousedown: this.onLabelOrWrapperMouseDown.bind(this) });
+      _addManagedElementListeners(this, this.eWrapper, { mousedown: this.onLabelOrWrapperMouseDown.bind(this) });
+      const { pickerIcon, inputWidth } = this.config;
+      if (pickerIcon) {
+        const icon = this.beans.iconSvc.createIconNoSpan(pickerIcon);
+        if (icon) {
+          this.eIcon.appendChild(icon);
+        }
+      }
+      if (inputWidth != null) {
+        this.setInputWidth(inputWidth);
+      }
+    }
+    setupAria() {
+      const ariaEl = this.getAriaElement();
+      this.refreshFocusability();
+      _setAriaExpanded(ariaEl, false);
+      if (this.ariaRole) {
+        _setAriaRole(ariaEl, this.ariaRole);
+      }
+    }
+    setDisabled(disabled) {
+      super.setDisabled(disabled);
+      this.refreshFocusability();
+      return this;
+    }
+    refreshFocusability() {
+      const disabled = this.isDisabled();
+      const tabIndex = disabled ? "-1" : this.gos.get("tabIndex").toString();
+      const { eWrapper } = this;
+      const ariaEl = this.getAriaElement();
+      ariaEl.setAttribute("tabindex", tabIndex);
+      if (eWrapper !== ariaEl) {
+        eWrapper.setAttribute("tabindex", tabIndex);
+      }
+      if (disabled) {
+        _setAriaDisabled(ariaEl, true);
+      } else {
+        ariaEl.removeAttribute("aria-disabled");
+      }
+    }
+    onLabelOrWrapperMouseDown(e3) {
+      if (e3) {
+        const focusableEl = this.getFocusableElement();
+        if (focusableEl !== this.eWrapper && (e3 == null ? void 0 : e3.target) === focusableEl) {
+          return;
+        }
+        e3.preventDefault();
+        this.getFocusableElement().focus();
+      }
+      if (this.skipClick) {
+        this.skipClick = false;
+        return;
+      }
+      if (this.isDisabled()) {
+        return;
+      }
+      if (this.isPickerDisplayed) {
+        this.hidePicker();
+      } else {
+        this.showPicker();
+      }
+    }
+    onKeyDown(e3) {
+      switch (e3.key) {
+        case KeyCode.UP:
+        case KeyCode.DOWN:
+        case KeyCode.ENTER:
+        case KeyCode.SPACE:
+          e3.preventDefault();
+          this.onLabelOrWrapperMouseDown();
+          break;
+        case KeyCode.ESCAPE:
+          if (this.isPickerDisplayed) {
+            e3.preventDefault();
+            e3.stopPropagation();
+            if (this.hideCurrentPicker) {
+              this.hideCurrentPicker();
+            }
+          }
+          break;
+      }
+    }
+    showPicker() {
+      var _a6;
+      this.isPickerDisplayed = true;
+      (_a6 = this.pickerComponent) != null ? _a6 : this.pickerComponent = this.createPickerComponent();
+      const pickerGui = this.pickerComponent.getGui();
+      pickerGui.addEventListener("focusin", this.onPickerFocusIn);
+      pickerGui.addEventListener("focusout", this.onPickerFocusOut);
+      this.hideCurrentPicker = this.renderAndPositionPicker();
+      this.toggleExpandedStyles(true);
+    }
+    renderAndPositionPicker() {
+      const ePicker = this.pickerComponent.getGui();
+      if (!this.gos.get("suppressScrollWhenPopupsAreOpen")) {
+        [this.destroyMouseWheelFunc] = this.addManagedEventListeners({
+          bodyScroll: () => {
+            this.hidePicker();
+          }
+        });
+      }
+      const translate = this.getLocaleTextFunc();
+      const {
+        config: { pickerAriaLabelKey, pickerAriaLabelValue, modalPicker = true },
+        maxPickerHeight,
+        minPickerWidth,
+        maxPickerWidth,
+        variableWidth,
+        fitDropdownToContent,
+        beans,
+        eWrapper
+      } = this;
+      const popupParams = {
+        modal: modalPicker,
+        eChild: ePicker,
+        closeOnEsc: true,
+        closedCallback: () => {
+          const shouldRestoreFocus = _isNothingFocused(beans);
+          this.beforeHidePicker();
+          if (shouldRestoreFocus && this.isAlive()) {
+            this.getFocusableElement().focus();
+          }
+        },
+        ariaLabel: translate(pickerAriaLabelKey, pickerAriaLabelValue),
+        anchorToElement: eWrapper
+      };
+      ePicker.style.position = "absolute";
+      const popupSvc = beans.popupSvc;
+      const addPopupRes = popupSvc.addPopup(popupParams);
+      if (fitDropdownToContent) {
+        const { style } = ePicker;
+        style.minWidth = _formatSize(_getAbsoluteWidth(eWrapper));
+        style.width = "max-content";
+        style.maxWidth = maxPickerWidth != null ? maxPickerWidth : "";
+      } else if (variableWidth) {
+        if (minPickerWidth) {
+          ePicker.style.minWidth = minPickerWidth;
+        }
+        ePicker.style.width = _formatSize(_getAbsoluteWidth(eWrapper));
+        if (maxPickerWidth) {
+          ePicker.style.maxWidth = maxPickerWidth;
+        }
+      } else {
+        _setElementWidth(ePicker, maxPickerWidth != null ? maxPickerWidth : _getAbsoluteWidth(eWrapper));
+      }
+      const maxHeight = maxPickerHeight != null ? maxPickerHeight : `${_getInnerHeight(popupSvc.getPopupParent())}px`;
+      ePicker.style.setProperty("max-height", maxHeight);
+      const widthAdjustment = this.getPickerWidthAdjustment();
+      if (widthAdjustment > 0) {
+        const width = ePicker.offsetWidth;
+        const availableWidth = Math.min(
+          _getInnerWidth(popupSvc.getPopupParent()),
+          eWrapper.ownerDocument.documentElement.clientWidth
+        );
+        if (availableWidth > width) {
+          _setElementWidth(ePicker, Math.min(width + widthAdjustment, availableWidth));
+        }
+      }
+      this.alignPickerToComponent();
+      return addPopupRes.hideFunc;
+    }
+    getPickerWidthAdjustment() {
+      return 0;
+    }
+    alignPickerToComponent() {
+      if (!this.pickerComponent) {
+        return;
+      }
+      const {
+        pickerGap,
+        config: { pickerType },
+        beans: { popupSvc, gos },
+        eWrapper,
+        pickerComponent
+      } = this;
+      const alignSide = gos.get("enableRtl") ? "right" : "left";
+      popupSvc.positionPopupByComponent({
+        type: pickerType,
+        eventSource: eWrapper,
+        ePopup: pickerComponent.getGui(),
+        position: "under",
+        alignSide,
+        keepWithinBounds: true,
+        nudgeY: pickerGap
+      });
+    }
+    beforeHidePicker() {
+      if (this.destroyMouseWheelFunc) {
+        this.destroyMouseWheelFunc();
+        this.destroyMouseWheelFunc = void 0;
+      }
+      this.toggleExpandedStyles(false);
+      const pickerGui = this.pickerComponent.getGui();
+      pickerGui.removeEventListener("focusin", this.onPickerFocusIn);
+      pickerGui.removeEventListener("focusout", this.onPickerFocusOut);
+      this.isPickerDisplayed = false;
+      this.pickerComponent = void 0;
+      this.hideCurrentPicker = null;
+    }
+    toggleExpandedStyles(expanded) {
+      if (!this.isAlive()) {
+        return;
+      }
+      const ariaEl = this.getAriaElement();
+      _setAriaExpanded(ariaEl, expanded);
+      if (this.ariaControlsId != null) {
+        _setAriaControls(ariaEl, expanded ? this.ariaControlsId : null);
+      }
+      const classList = this.eWrapper.classList;
+      classList.toggle("ag-picker-expanded", expanded);
+      classList.toggle("ag-picker-collapsed", !expanded);
+    }
+    onPickerFocusIn() {
+      this.togglePickerHasFocus(true);
+    }
+    onPickerFocusOut(e3) {
+      var _a6;
+      if (!((_a6 = this.pickerComponent) == null ? void 0 : _a6.getGui().contains(e3.relatedTarget))) {
+        this.togglePickerHasFocus(false);
+      }
+    }
+    togglePickerHasFocus(focused) {
+      if (!this.pickerComponent) {
+        return;
+      }
+      this.eWrapper.classList.toggle("ag-picker-has-focus", focused);
+    }
+    hidePicker() {
+      if (this.hideCurrentPicker) {
+        this.hideCurrentPicker();
+        this.dispatchLocalEvent({
+          type: "pickerHidden"
+        });
+      }
+    }
+    setInputWidth(width) {
+      _setElementWidth(this.eWrapper, width);
+      return this;
+    }
+    getFocusableElement() {
+      return this.eWrapper;
+    }
+    // Called by subclasses once the list is created, so `aria-controls` can be gated on expand state.
+    setAriaControlsId(controlsId) {
+      this.ariaControlsId = controlsId;
+    }
+    setPickerGap(gap) {
+      this.pickerGap = gap;
+      return this;
+    }
+    setPickerMinWidth(width) {
+      if (typeof width === "number") {
+        width = `${width}px`;
+      }
+      this.minPickerWidth = width != null ? width : void 0;
+      return this;
+    }
+    setPickerMaxWidth(width) {
+      if (typeof width === "number") {
+        width = `${width}px`;
+      }
+      this.maxPickerWidth = width != null ? width : void 0;
+      return this;
+    }
+    setPickerMaxHeight(height) {
+      if (typeof height === "number") {
+        height = `${height}px`;
+      }
+      this.maxPickerHeight = height != null ? height : void 0;
+      return this;
+    }
+    destroy() {
+      this.hidePicker();
+      super.destroy();
+    }
+  };
+  var agSelect_default = ".ag-select{align-items:center;display:flex;&.ag-disabled{opacity:.5}}.ag-select:where(:not(.ag-cell-editor,.ag-label-align-top)){min-height:var(--ag-list-item-height)}:where(.ag-select-readonly) .ag-picker-field-wrapper{--ag-picker-button-background-color:var(--ag-input-disabled-background-color);--ag-picker-button-focus-background-color:var(--ag-input-disabled-background-color);--ag-picker-button-border:var(--ag-input-disabled-border);color:var(--ag-input-disabled-text-color)}:where(.ag-select-readonly) .ag-picker-field-display{cursor:text;-webkit-user-select:text;-moz-user-select:text;user-select:text}:where(.ag-select){.ag-picker-field-wrapper{cursor:default;padding-left:var(--ag-spacing);padding-right:var(--ag-spacing)}&.ag-disabled .ag-picker-field-wrapper:focus{box-shadow:none}.ag-picker-field-display{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ag-picker-field-icon{align-items:center;display:flex}}.ag-select-list{background-color:var(--ag-picker-list-background-color);border:var(--ag-picker-list-border);border-radius:var(--ag-border-radius);box-shadow:var(--ag-dropdown-shadow);overflow:hidden auto}.ag-select-list-item{cursor:default;-webkit-user-select:none;-moz-user-select:none;user-select:none}:where(.ag-ltr) .ag-select-list-item{padding-left:var(--ag-spacing)}:where(.ag-rtl) .ag-select-list-item{padding-right:var(--ag-spacing)}.ag-select-list-item-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}";
+  var AgSelect = class extends AgPickerField {
+    constructor(config) {
+      super({
+        pickerAriaLabelKey: "ariaLabelSelectField",
+        pickerAriaLabelValue: "Select Field",
+        pickerType: "ag-list",
+        className: "ag-select",
+        pickerIcon: "selectOpen",
+        ariaRole: "combobox",
+        ...config
+      });
+      this.readOnly = false;
+      this.registerCSS(agSelect_default);
+    }
+    postConstruct() {
+      this.tooltipFeature = this.createOptionalManagedBean(
+        this.beans.registry.createDynamicBean(
+          "tooltipFeature",
+          false,
+          {
+            shouldDisplayTooltip: _isElementOverflowingCallback(() => this.eDisplayField),
+            getGui: () => this.getGui(),
+            getLocation: () => "select",
+            getTooltip: () => {
+              var _a6, _b3;
+              return {
+                params: {
+                  value: (_a6 = this.listComponent) == null ? void 0 : _a6.getValue(),
+                  valueFormatted: (_b3 = this.listComponent) == null ? void 0 : _b3.getDisplayValue()
+                }
+              };
+            }
+          }
+        )
+      );
+      super.postConstruct();
+      this.createListComponent();
+      const { options: options2, value, placeholder, readOnly } = this.config;
+      if (options2 != null) {
+        this.addOptions(options2);
+      }
+      if (value != null) {
+        this.setValue(value, true);
+      }
+      if (placeholder && value == null) {
+        this.eDisplayField.textContent = placeholder;
+      }
+      if (readOnly != null) {
+        this.setReadOnly(readOnly);
+      }
+      _addManagedElementListeners(this, this.eWrapper, { focusout: this.onWrapperFocusOut.bind(this) });
+    }
+    onWrapperFocusOut(e3) {
+      if (!this.eWrapper.contains(e3.relatedTarget)) {
+        this.hidePicker();
+      }
+    }
+    createListComponent() {
+      const listComponent = this.createBean(
+        new AgList("select", this.config.listVariant)
+      );
+      this.listComponent = listComponent;
+      listComponent.setParentComponent(this);
+      const eListAriaEl = listComponent.getAriaElement();
+      const listId = `ag-select-list-${listComponent.getCompId()}`;
+      eListAriaEl.setAttribute("id", listId);
+      _setAriaLabelledBy(eListAriaEl, this.getAriaElement().id);
+      this.setAriaControlsId(listId);
+      _addManagedElementListeners(listComponent, listComponent.getGui(), {
+        mousedown: (e3) => {
+          e3 == null ? void 0 : e3.preventDefault();
+        }
+      });
+      listComponent.addManagedListeners(listComponent, {
+        selectedItem: () => {
+          this.hidePicker();
+          this.dispatchLocalEvent({
+            type: "selectedItem",
+            keyboardEvent: this.commitKeyboardEvent
+          });
+        },
+        fieldValueChanged: () => {
+          if (!this.listComponent) {
+            return;
+          }
+          this.setValue(this.listComponent.getValue(), false, true);
+          this.hidePicker();
+        },
+        activeItemChanged: ({ activeId }) => {
+          _setAriaActiveDescendant(this.getAriaElement(), this.isPickerDisplayed ? activeId : null);
+        }
+      });
+    }
+    createPickerComponent() {
+      return this.listComponent;
+    }
+    beforeHidePicker() {
+      var _a6, _b3;
+      (_a6 = this.listComponent) == null ? void 0 : _a6.hideItemTooltip();
+      (_b3 = this.listComponent) == null ? void 0 : _b3.resetInputTracking();
+      _setAriaActiveDescendant(this.getAriaElement(), null);
+      super.beforeHidePicker();
+    }
+    setReadOnly(readOnly) {
+      this.readOnly = readOnly;
+      _setAriaReadOnly(this.getAriaElement(), readOnly);
+      this.toggleCss("ag-select-readonly", readOnly);
+      if (readOnly) {
+        this.hidePicker();
+      }
+      return this;
+    }
+    onLabelOrWrapperMouseDown(e3) {
+      if (this.readOnly) {
+        this.eWrapper.focus();
+        return;
+      }
+      super.onLabelOrWrapperMouseDown(e3);
+    }
+    onKeyDown(e3) {
+      var _a6, _b3, _c;
+      if (this.readOnly) {
+        if ((e3.ctrlKey || e3.metaKey) && e3.code === KeyCode.A) {
+          e3.preventDefault();
+          (_a6 = this.eDisplayField.ownerDocument.getSelection()) == null ? void 0 : _a6.selectAllChildren(this.eDisplayField);
+        }
+        return;
+      }
+      const { key } = e3;
+      if (key === KeyCode.TAB) {
+        this.hidePicker();
+      }
+      switch (key) {
+        case KeyCode.ENTER:
+        case KeyCode.UP:
+        case KeyCode.DOWN:
+        case KeyCode.PAGE_UP:
+        case KeyCode.PAGE_DOWN:
+        case KeyCode.PAGE_HOME:
+        case KeyCode.PAGE_END:
+          e3.preventDefault();
+          if (this.isPickerDisplayed) {
+            this.commitKeyboardEvent = key === KeyCode.ENTER ? e3 : void 0;
+            (_b3 = this.listComponent) == null ? void 0 : _b3.handleKeyDown(e3);
+            this.commitKeyboardEvent = void 0;
+          } else {
+            super.onKeyDown(e3);
+          }
+          break;
+        case KeyCode.ESCAPE:
+          super.onKeyDown(e3);
+          break;
+        case KeyCode.SPACE:
+          if (this.isPickerDisplayed) {
+            e3.preventDefault();
+            if (_isEventFromPrintableCharacter(e3) && ((_c = this.listComponent) == null ? void 0 : _c.hasActiveTypeAhead())) {
+              this.typeCharacter(key);
+            }
+          } else {
+            super.onKeyDown(e3);
+          }
+          break;
+        default:
+          if (_isEventFromPrintableCharacter(e3)) {
+            e3.preventDefault();
+            this.typeCharacter(key);
+          }
+          break;
+      }
+    }
+    typeCharacter(char) {
+      var _a6;
+      if (this.readOnly || this.isDisabled()) {
+        return;
+      }
+      if (!this.isPickerDisplayed) {
+        this.showPicker();
+      }
+      (_a6 = this.listComponent) == null ? void 0 : _a6.typeCharacter(char);
+    }
+    showPicker() {
+      const listComponent = this.listComponent;
+      if (this.readOnly || !listComponent) {
+        return;
+      }
+      super.showPicker();
+      listComponent.refreshHighlighted();
+    }
+    getPickerWidthAdjustment() {
+      var _a6, _b3;
+      if (this.config.fitDropdownToContent || this.maxPickerWidth != null) {
+        return 0;
+      }
+      return (_b3 = (_a6 = this.listComponent) == null ? void 0 : _a6.getTickWidthAdjustment()) != null ? _b3 : 0;
+    }
+    addOptions(options2) {
+      for (const option of options2) {
+        this.addOption(option);
+      }
+      return this;
+    }
+    addOption(option) {
+      this.listComponent.addOption(option);
+      return this;
+    }
+    clearOptions() {
+      var _a6;
+      (_a6 = this.listComponent) == null ? void 0 : _a6.clearOptions();
+      this.setValue(void 0, true);
+      return this;
+    }
+    updateOptions(options2) {
+      var _a6;
+      if ((_a6 = this.listComponent) == null ? void 0 : _a6.updateOptions(options2)) {
+        this.setValue(void 0, true);
+      }
+      return this;
+    }
+    setValue(value, silent, fromPicker) {
+      const {
+        listComponent,
+        config: { placeholder },
+        eDisplayField,
+        tooltipFeature
+      } = this;
+      if (this.value === value || !listComponent) {
+        return this;
+      }
+      if (!fromPicker) {
+        listComponent.setValue(value, true);
+      }
+      const newValue = listComponent.getValue();
+      if (newValue === this.getValue()) {
+        return this;
+      }
+      let displayValue = listComponent.getDisplayValue();
+      if (displayValue == null && placeholder) {
+        displayValue = placeholder;
+      }
+      eDisplayField.textContent = displayValue;
+      tooltipFeature == null ? void 0 : tooltipFeature.setTooltipAndRefresh(displayValue != null ? displayValue : null);
+      return super.setValue(value, silent);
+    }
+    destroy() {
+      this.listComponent = this.destroyBean(this.listComponent);
+      super.destroy();
+    }
+  };
   function _unwrapUserComp(comp) {
     const compAsAny = comp;
     const isProxy = (compAsAny == null ? void 0 : compAsAny.getFrameworkComponentInstance) != null;
@@ -61109,6 +62240,1628 @@ ${inheritanceCss}}
       this.init(params);
     }
   };
+  var AgRadioButton = class extends AgCheckbox {
+    constructor(config) {
+      super(config, "ag-radio-button", "radio");
+    }
+    isSelected() {
+      return this.eInput.checked;
+    }
+    toggle() {
+      if (this.eInput.disabled) {
+        return;
+      }
+      if (!this.isSelected()) {
+        this.setValue(true);
+      }
+    }
+    addInputListeners() {
+      super.addInputListeners();
+      this.addManagedEventListeners({ checkboxChanged: this.onChange.bind(this) });
+    }
+    /**
+     * This ensures that if another radio button in the same named group is selected, we deselect this radio button.
+     * By default the browser does this for you, but we are managing classes ourselves in order to ensure input
+     * elements are styled correctly in IE11, and the DOM 'changed' event is only fired when a button is selected,
+     * not deselected, so we need to use our own event.
+     */
+    onChange(event) {
+      const eInput = this.eInput;
+      if (event.selected && event.name && eInput.name && eInput.name === event.name && event.id && eInput.id !== event.id) {
+        this.setValue(false, true);
+      }
+    }
+  };
+  var OptionsFactory = class {
+    init(log, params, defaultOptions) {
+      var _a6;
+      this.configuredOptions = (_a6 = params.filterOptions) != null ? _a6 : defaultOptions;
+      this.buildOptions(log, defaultOptions);
+      this.defaultOption = this.getDefaultItem(log, params.defaultOption);
+    }
+    refresh(log, params, defaultOptions) {
+      var _a6;
+      const filterOptions = (_a6 = params.filterOptions) != null ? _a6 : defaultOptions;
+      if (this.configuredOptions !== filterOptions) {
+        this.configuredOptions = filterOptions;
+        this.buildOptions(log, defaultOptions);
+      }
+      this.defaultOption = this.getDefaultItem(log, params.defaultOption);
+    }
+    /** Rebuilt wholesale, so a `predicate` the previous list carried cannot survive into this one. */
+    buildOptions(log, defaultOptions) {
+      this.collectUsableOptions(log, this.configuredOptions);
+      if (!this.filterOptions.length) {
+        log.warn(74);
+        this.collectUsableOptions(log, defaultOptions);
+      }
+    }
+    collectUsableOptions(log, configuredOptions) {
+      const { offered, customOptions } = _classifyFilterOptions(
+        configuredOptions,
+        (keys) => log.warn(72, { keys }),
+        _ADVANCED_FILTER_ONLY_OPTIONS
+      );
+      this.offeredOptions = offered;
+      this.filterOptions = [...offered.values()];
+      this.customFilterOptions = customOptions;
+    }
+    getDefaultItem(log, defaultOption) {
+      const firstFilterOption = this.filterOptions[0];
+      if (firstFilterOption == null) {
+        return void 0;
+      }
+      if (defaultOption != null) {
+        if (this.hasOption(defaultOption)) {
+          return defaultOption;
+        }
+        log.warn(326, { defaultOption });
+      }
+      return typeof firstFilterOption === "string" ? firstFilterOption : firstFilterOption.displayKey;
+    }
+    hasOption(key) {
+      return key != null && this.offeredOptions.has(key);
+    }
+    getCustomOption(name) {
+      return name == null ? void 0 : this.customFilterOptions.get(name);
+    }
+  };
+  var SimpleFilter = class extends ProvidedFilter {
+    constructor(filterNameKey, mapValuesFromModel, defaultOptions) {
+      super(filterNameKey, "simple-filter");
+      this.mapValuesFromModel = mapValuesFromModel;
+      this.defaultOptions = defaultOptions;
+      this.filterInstanceType = "ISimpleFilter";
+      this.eTypes = [];
+      this.eJoinPanels = [];
+      this.eJoinAnds = [];
+      this.eJoinOrs = [];
+      this.eConditionBodies = [];
+      this.listener = () => this.onUiChanged();
+      this.typeListener = () => {
+        this.refreshInputValidation();
+        this.onUiChanged();
+      };
+      this.lastUiCompletePosition = null;
+      this.joinOperatorId = 0;
+      this.labelName = null;
+    }
+    /** Re-validates every mounted condition: a message stands for the condition as it is now. */
+    refreshInputValidation(reattached) {
+      for (let position = 0, len = this.getNumConditions(); position < len; ++position) {
+        this.refreshPositionValidation(position, false, reattached);
+      }
+    }
+    refreshPositionValidation(_position, _isFrom, _reattached) {
+    }
+    conditionNumberOfInputs(position) {
+      return getNumberOfInputs(this.getConditionType(position), this.optionsFactory);
+    }
+    setParams(params) {
+      var _a6;
+      this.labelName = this.beans.colNames.getDisplayNameForColumn(params.column, "header", true);
+      super.setParams(params);
+      const optionsFactory = new OptionsFactory();
+      this.optionsFactory = optionsFactory;
+      optionsFactory.init(this.beans.log, params, this.defaultOptions);
+      this.commonUpdateSimpleParams(params);
+      this.createOption();
+      this.createMissingConditionsAndOperators();
+      (_a6 = this.beans.colFilter) == null ? void 0 : _a6.columnNameReaders.add(this);
+    }
+    updateParams(newParams, oldParams) {
+      this.optionsFactory.refresh(this.beans.log, newParams, this.defaultOptions);
+      super.updateParams(newParams, oldParams);
+      this.commonUpdateSimpleParams(newParams);
+      this.refreshColumnLabels(this.columnName());
+      this.refreshInputValidation();
+      this.updateUiVisibility();
+    }
+    commonUpdateSimpleParams(params) {
+      this.setNumConditions(params);
+      this.forEachInput((element) => {
+        if (element instanceof AgAbstractInputField) {
+          element.setAutoComplete(params.browserAutoComplete);
+        }
+      });
+      this.defaultJoinOperator = getDefaultJoinOperator(params.defaultJoinOperator);
+      this.filterPlaceholder = params.filterPlaceholder;
+      this.createFilterListOptions();
+      _addOrRemoveAttribute(this.getGui(), "tabindex", this.isReadOnly() ? "-1" : null);
+    }
+    /** @deprecated v37 Use `enableFilterHandlers` and call `onModelChange` from a `FloatingFilterDisplayComp` component instead. See [Migrating to Filter Handlers](https://www.ag-grid.com/javascript-data-grid/enable-filter-handlers-migration/). */
+    onFloatingFilterChanged(type, value) {
+      this.setTypeFromFloatingFilter(type);
+      this.setValueFromFloatingFilter(value);
+      this.refreshInputValidation();
+      this.onUiChanged("immediately", true);
+    }
+    setTypeFromFloatingFilter(type) {
+      this.eTypes.forEach((eType, position) => {
+        const value = position === 0 ? type : this.optionsFactory.defaultOption;
+        eType.setValue(value, true);
+      });
+    }
+    // The grid calls this in both filter modes, so it becomes protected, not deleted, when legacy mode goes.
+    /** @deprecated v37 Use `enableFilterHandlers` and `api.getColumnFilterModel(column, true)`, which returns the unapplied model, instead. See [Migrating to Filter Handlers](https://www.ag-grid.com/javascript-data-grid/enable-filter-handlers-migration/). */
+    getModelFromUi() {
+      const conditions = this.getUiCompleteConditions();
+      if (conditions.length === 0) {
+        return null;
+      }
+      if (this.maxNumConditions > 1 && conditions.length > 1) {
+        return {
+          filterType: this.filterType,
+          operator: this.getJoinOperator(),
+          conditions
+        };
+      }
+      return conditions[0];
+    }
+    getConditionType(position) {
+      var _a6, _b3;
+      return (_b3 = (_a6 = this.eTypes[position]) == null ? void 0 : _a6.getValue()) != null ? _b3 : null;
+    }
+    getJoinOperator() {
+      const { eJoinOrs: eJoinOperatorsOr, defaultJoinOperator } = this;
+      return eJoinOperatorsOr.length === 0 ? defaultJoinOperator : eJoinOperatorsOr[0].getValue() === true ? "OR" : "AND";
+    }
+    areNonNullModelsEqual(a, b) {
+      const aIsSimple = !a.operator;
+      const bIsSimple = !b.operator;
+      const oneSimpleOneCombined = !aIsSimple && bIsSimple || aIsSimple && !bIsSimple;
+      if (oneSimpleOneCombined) {
+        return false;
+      }
+      let res;
+      if (aIsSimple) {
+        const aSimple = a;
+        const bSimple = b;
+        res = this.areSimpleModelsEqual(aSimple, bSimple);
+      } else {
+        const aCombined = a;
+        const bCombined = b;
+        res = aCombined.operator === bCombined.operator && _areEqual(
+          aCombined.conditions,
+          bCombined.conditions,
+          (aModel, bModel) => this.areSimpleModelsEqual(aModel, bModel)
+        );
+      }
+      return res;
+    }
+    setModelIntoUi(model, isInitialLoad) {
+      if (model == null) {
+        this.resetUiToDefaults(isInitialLoad);
+        return AgPromise.resolve();
+      }
+      const isCombined = model.operator;
+      if (isCombined) {
+        const combinedModel = model;
+        let conditions = combinedModel.conditions;
+        if (conditions == null) {
+          conditions = [];
+          this.beans.log.warn(77);
+        }
+        const numConditions = validateAndUpdateConditions(this.beans.log, conditions, this.maxNumConditions);
+        const numPrevConditions = this.getNumConditions();
+        if (numConditions < numPrevConditions) {
+          this.removeConditionsForModel(numConditions);
+        } else if (numConditions > numPrevConditions) {
+          this.createConditionsUpTo(numConditions);
+        }
+        const orChecked = combinedModel.operator === "OR";
+        this.eJoinAnds.forEach((eJoinOperatorAnd) => eJoinOperatorAnd.setValue(!orChecked, true));
+        this.eJoinOrs.forEach((eJoinOperatorOr) => eJoinOperatorOr.setValue(orChecked, true));
+        conditions.forEach((condition, position) => {
+          this.eTypes[position].setValue(condition.type, true);
+          this.setConditionIntoUi(condition, position);
+        });
+      } else {
+        const simpleModel = model;
+        if (this.getNumConditions() > 1) {
+          this.removeConditionsForModel(1);
+        }
+        this.createConditionsUpTo(1);
+        this.eTypes[0].setValue(simpleModel.type, true);
+        this.setConditionIntoUi(simpleModel, 0);
+      }
+      this.lastUiCompletePosition = this.getNumConditions() - 1;
+      this.createMissingConditionsAndOperators();
+      this.refreshInputValidation();
+      this.updateUiVisibility();
+      if (!isInitialLoad) {
+        this.params.onUiChange(this.getUiChangeEventParams());
+      }
+      return AgPromise.resolve();
+    }
+    setNumConditions(params) {
+      var _a6, _b3;
+      let maxNumConditions = Math.floor((_a6 = params.maxNumConditions) != null ? _a6 : 2);
+      if (isBelowConditionFloor(maxNumConditions)) {
+        this.beans.log.warn(79);
+        maxNumConditions = 1;
+      }
+      this.maxNumConditions = maxNumConditions;
+      let numAlwaysVisibleConditions = Math.floor((_b3 = params.numAlwaysVisibleConditions) != null ? _b3 : 1);
+      if (isBelowConditionFloor(numAlwaysVisibleConditions)) {
+        this.beans.log.warn(80);
+        numAlwaysVisibleConditions = 1;
+      }
+      if (numAlwaysVisibleConditions > maxNumConditions) {
+        this.beans.log.warn(81);
+        numAlwaysVisibleConditions = maxNumConditions;
+      }
+      this.numAlwaysVisibleConditions = numAlwaysVisibleConditions;
+    }
+    createOption() {
+      const eGui = this.getGui();
+      const eType = this.createManagedBean(new AgSelect());
+      this.eTypes.push(eType);
+      eType.addCss("ag-filter-select");
+      eGui.appendChild(eType.getGui());
+      const eConditionBody = this.createEValue();
+      this.eConditionBodies.push(eConditionBody);
+      eGui.appendChild(eConditionBody);
+      this.putOptionsIntoDropdown(eType);
+      this.resetType(eType);
+      const position = this.getNumConditions() - 1;
+      this.forEachPositionInput(position, (element) => this.resetInput(element));
+      this.addChangedListeners(eType, position);
+    }
+    createJoinOperatorPanel() {
+      const eJoinOperatorPanel = _createElement({ tag: "div", cls: "ag-filter-condition" });
+      this.eJoinPanels.push(eJoinOperatorPanel);
+      const eJoinOperatorAnd = this.createJoinOperator(this.eJoinAnds, eJoinOperatorPanel, "and");
+      const eJoinOperatorOr = this.createJoinOperator(this.eJoinOrs, eJoinOperatorPanel, "or");
+      this.getGui().appendChild(eJoinOperatorPanel);
+      const index2 = this.eJoinPanels.length - 1;
+      const uniqueGroupId = this.joinOperatorId++;
+      this.resetJoinOperatorAnd(eJoinOperatorAnd, index2, uniqueGroupId);
+      this.resetJoinOperatorOr(eJoinOperatorOr, index2, uniqueGroupId);
+      if (!this.isReadOnly()) {
+        eJoinOperatorAnd.onValueChange(this.listener);
+        eJoinOperatorOr.onValueChange(this.listener);
+      }
+    }
+    createJoinOperator(eJoinOperators, eJoinOperatorPanel, andOr) {
+      const eJoinOperator = this.createManagedBean(new AgRadioButton());
+      eJoinOperators.push(eJoinOperator);
+      const baseClass = "ag-filter-condition-operator";
+      eJoinOperator.addCss(baseClass);
+      eJoinOperator.addCss(`${baseClass}-${andOr}`);
+      eJoinOperatorPanel.appendChild(eJoinOperator.getGui());
+      return eJoinOperator;
+    }
+    createFilterListOptions() {
+      this.filterListOptions = this.optionsFactory.filterOptions.map(
+        (option) => typeof option === "string" ? this.createBoilerplateListOption(option) : this.createCustomListOption(option)
+      );
+    }
+    putOptionsIntoDropdown(eType) {
+      const { filterListOptions } = this;
+      for (const listOption of filterListOptions) {
+        eType.addOption(listOption);
+      }
+      eType.setDisabled(filterListOptions.length <= 1);
+    }
+    /** `translate` is overridden per filter, so a key the grid defines goes through it; any other is its own label. */
+    createBoilerplateListOption(option) {
+      const text = isFilterLocaleTextKey(option) ? this.translate(option) : this.getLocaleTextFunc()(option, option);
+      return { value: option, text };
+    }
+    createCustomListOption(option) {
+      const displayKey = option.displayKey;
+      return { value: displayKey, text: translateFilterOption(this, this.optionsFactory, displayKey) };
+    }
+    createBodyTemplate() {
+      return null;
+    }
+    getAgComponents() {
+      return [];
+    }
+    updateUiVisibility() {
+      const joinOperator = this.getJoinOperator();
+      this.updateNumConditions();
+      this.updateConditionStatusesAndValues(this.lastUiCompletePosition, joinOperator);
+    }
+    updateNumConditions() {
+      var _a6;
+      let lastUiCompletePosition = -1;
+      let areAllConditionsUiComplete = true;
+      for (let position = 0; position < this.getNumConditions(); position++) {
+        if (this.isConditionUiComplete(position)) {
+          lastUiCompletePosition = position;
+        } else {
+          areAllConditionsUiComplete = false;
+        }
+      }
+      if (this.shouldAddNewConditionAtEnd(areAllConditionsUiComplete)) {
+        this.createConditionsUpTo(this.getNumConditions() + 1);
+      } else {
+        const activePosition = (_a6 = this.lastUiCompletePosition) != null ? _a6 : this.getNumConditions() - 2;
+        if (lastUiCompletePosition < activePosition) {
+          const removed = this.removeConditionsAndOperators(activePosition + 1);
+          const removeStartPosition = lastUiCompletePosition + 1;
+          const numConditionsToRemove = activePosition - removeStartPosition;
+          if (numConditionsToRemove > 0) {
+            this.removeConditionsAndOperators(removeStartPosition, numConditionsToRemove);
+          }
+          this.createMissingConditionsAndOperators();
+          if (!removed) {
+            lastUiCompletePosition = activePosition;
+          }
+        }
+      }
+      this.lastUiCompletePosition = lastUiCompletePosition;
+    }
+    updateConditionStatusesAndValues(lastUiCompletePosition, joinOperator) {
+      this.eTypes.forEach((eType, position) => {
+        const disabled = this.isConditionDisabled(position, lastUiCompletePosition);
+        eType.setDisabled(disabled || this.filterListOptions.length <= 1);
+        if (position === 1) {
+          _setDisabled(this.eJoinPanels[0], disabled);
+          this.eJoinAnds[0].setDisabled(disabled);
+          this.eJoinOrs[0].setDisabled(disabled);
+        }
+      });
+      this.eConditionBodies.forEach((element, index2) => {
+        _setDisplayed(element, this.isConditionBodyVisible(index2));
+      });
+      const orChecked = (joinOperator != null ? joinOperator : this.getJoinOperator()) === "OR";
+      for (const eJoinOperatorAnd of this.eJoinAnds) {
+        eJoinOperatorAnd.setValue(!orChecked, true);
+      }
+      for (const eJoinOperatorOr of this.eJoinOrs) {
+        eJoinOperatorOr.setValue(orChecked, true);
+      }
+      this.forEachInput((element, index2, position, numberOfInputs) => {
+        this.setElementDisplayed(element, index2 < numberOfInputs);
+        this.setElementDisabled(element, this.isConditionDisabled(position, lastUiCompletePosition));
+      });
+      this.resetPlaceholder();
+    }
+    shouldAddNewConditionAtEnd(areAllConditionsUiComplete) {
+      return areAllConditionsUiComplete && this.getNumConditions() < this.maxNumConditions && !this.isReadOnly();
+    }
+    /** A condition the user is still fixing must not vanish under them; false when it was kept for that reason. */
+    removeConditionsAndOperators(startPosition, deleteCount) {
+      if (this.hasInvalidInputs()) {
+        return false;
+      }
+      this.removeConditionsForModel(startPosition, deleteCount);
+      return true;
+    }
+    /** A model overrules an input the user is mid-way through, since the conditions are no longer theirs. */
+    removeConditionsForModel(startPosition, deleteCount) {
+      if (startPosition >= this.getNumConditions()) {
+        return;
+      }
+      const {
+        eTypes,
+        eConditionBodies,
+        eJoinPanels: eJoinOperatorPanels,
+        eJoinAnds: eJoinOperatorsAnd,
+        eJoinOrs: eJoinOperatorsOr
+      } = this;
+      this.removeComponents(eTypes, startPosition, deleteCount);
+      this.removeElements(eConditionBodies, startPosition, deleteCount);
+      this.removeEValues(startPosition, deleteCount);
+      const joinOperatorIndex = Math.max(startPosition - 1, 0);
+      this.removeElements(eJoinOperatorPanels, joinOperatorIndex, deleteCount);
+      this.removeComponents(eJoinOperatorsAnd, joinOperatorIndex, deleteCount);
+      this.removeComponents(eJoinOperatorsOr, joinOperatorIndex, deleteCount);
+    }
+    removeElements(elements, startPosition, deleteCount) {
+      const removedElements = removeItems(elements, startPosition, deleteCount);
+      for (const element of removedElements) {
+        _removeFromParent(element);
+      }
+    }
+    removeComponents(components, startPosition, deleteCount) {
+      const removedComponents = removeItems(components, startPosition, deleteCount);
+      for (const comp of removedComponents) {
+        _removeFromParent(comp.getGui());
+        this.destroyBean(comp);
+      }
+    }
+    afterGuiAttached(params) {
+      super.afterGuiAttached(params);
+      this.resetPlaceholder();
+      this.onGuiAttached({ ...params, suppressFocus: true });
+      if (!(params == null ? void 0 : params.suppressFocus)) {
+        this.focusFirstElement();
+      }
+      this.refreshInputValidation(true);
+    }
+    focusFirstElement() {
+      const eGui = this.getGui();
+      const parent = eGui.parentElement;
+      const root = (parent == null ? void 0 : parent.classList.contains("ag-filter-wrapper")) ? parent : eGui;
+      const elementToFocus = this.isReadOnly() ? void 0 : _findFocusableElements(root, null, true)[0];
+      _addOrRemoveAttribute(eGui, "tabindex", elementToFocus ? null : "-1");
+      (elementToFocus != null ? elementToFocus : eGui).focus({ preventScroll: true });
+    }
+    onGuiAttached(_params) {
+    }
+    /** Keeps the unfinished edit, as Chrome and Safari keep an incomplete date; Firefox clears those, so it does. */
+    shouldKeepInvalidInputState() {
+      return !_isBrowserFirefox() && this.hasInvalidInputs();
+    }
+    afterGuiDetached() {
+      var _a6;
+      super.afterGuiDetached();
+      const params = this.params;
+      if (((_a6 = this.beans.colFilter) == null ? void 0 : _a6.shouldKeepStateOnDetach(params.column)) || this.shouldKeepInvalidInputState()) {
+        return;
+      }
+      params.onStateChange({
+        model: params.model
+      });
+      let lastUiCompletePosition = -1;
+      let updatedLastUiCompletePosition = -1;
+      let conditionsRemoved = false;
+      const joinOperator = this.getJoinOperator();
+      for (let position = this.getNumConditions() - 1; position >= 0; position--) {
+        if (this.isConditionUiComplete(position)) {
+          if (lastUiCompletePosition === -1) {
+            lastUiCompletePosition = position;
+            updatedLastUiCompletePosition = position;
+          }
+        } else {
+          const shouldRemovePositionAtEnd = position >= this.numAlwaysVisibleConditions && !this.isConditionUiComplete(position - 1);
+          const positionBeforeLastUiCompletePosition = position < lastUiCompletePosition;
+          if (shouldRemovePositionAtEnd || positionBeforeLastUiCompletePosition) {
+            const removed = this.removeConditionsAndOperators(position, 1);
+            conditionsRemoved || (conditionsRemoved = removed);
+            if (removed && positionBeforeLastUiCompletePosition) {
+              updatedLastUiCompletePosition--;
+            }
+          }
+        }
+      }
+      let shouldUpdateConditionStatusesAndValues = false;
+      if (this.getNumConditions() < this.numAlwaysVisibleConditions) {
+        this.createMissingConditionsAndOperators();
+        shouldUpdateConditionStatusesAndValues = true;
+      }
+      if (this.shouldAddNewConditionAtEnd(updatedLastUiCompletePosition === this.getNumConditions() - 1)) {
+        this.createJoinOperatorPanel();
+        this.createOption();
+        shouldUpdateConditionStatusesAndValues = true;
+      }
+      if (shouldUpdateConditionStatusesAndValues) {
+        this.updateConditionStatusesAndValues(updatedLastUiCompletePosition, joinOperator);
+      }
+      if (conditionsRemoved) {
+        this.updateJoinOperatorsDisabled();
+      }
+      this.lastUiCompletePosition = updatedLastUiCompletePosition;
+    }
+    getModelAsString(model) {
+      var _a6, _b3, _c;
+      return (_c = (_b3 = (_a6 = this.params.getHandler()) == null ? void 0 : _a6.getModelAsString) == null ? void 0 : _b3.call(_a6, model)) != null ? _c : "";
+    }
+    translateColumnLabel(label) {
+      return translateFilterLabelForName(this.labelName, this.getLocaleTextFunc(), label);
+    }
+    columnName() {
+      return this.beans.colNames.getDisplayNameForColumn(this.params.column, "header", true);
+    }
+    refreshColumnName(namesMayDiffer) {
+      if (!namesMayDiffer && !this.params.column.isHeaderChanged()) {
+        return;
+      }
+      const labelName = this.columnName();
+      if (labelName !== this.labelName) {
+        this.refreshColumnLabels(labelName);
+      }
+    }
+    refreshColumnLabels(labelName) {
+      const { eTypes } = this;
+      this.labelName = labelName;
+      const operatorLabel = this.translateColumnLabel("filteringOperator");
+      for (let i = 0, len = eTypes.length; i < len; ++i) {
+        eTypes[i].setAriaLabel(operatorLabel);
+      }
+      this.resetPlaceholder();
+    }
+    destroy() {
+      var _a6;
+      (_a6 = this.beans.colFilter) == null ? void 0 : _a6.columnNameReaders.delete(this);
+      super.destroy();
+    }
+    // allow sub-classes to reset HTML placeholders after UI update.
+    resetPlaceholder() {
+      const { filterPlaceholder, eTypes } = this;
+      this.forEachInput((element, index2, position, numberOfInputs) => {
+        if (!(element instanceof AgAbstractInputField)) {
+          return;
+        }
+        const placeholderKey = index2 === 0 && numberOfInputs > 1 ? "inRangeStart" : index2 === 0 ? "filterOoo" : "inRangeEnd";
+        let ariaLabelId = "filterValue";
+        if (index2 > 0) {
+          ariaLabelId = "filterToValue";
+        } else if (numberOfInputs > 1) {
+          ariaLabelId = "filterFromValue";
+        }
+        const filterOptionKey = eTypes[position].getValue();
+        const placeholderText = getPlaceholderText(
+          this,
+          filterPlaceholder,
+          placeholderKey,
+          filterOptionKey,
+          this.optionsFactory
+        );
+        element.setInputPlaceholder(placeholderText);
+        element.setInputAriaLabel(this.translateColumnLabel(ariaLabelId));
+      });
+    }
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    setElementValue(element, value, fromFloatingFilter) {
+      if (element instanceof AgAbstractInputField) {
+        element.setValue(value != null ? String(value) : null, true);
+      }
+    }
+    setElementDisplayed(element, displayed) {
+      if (_isComponent(element)) {
+        _setDisplayed(element.getGui(), displayed);
+      }
+    }
+    setElementDisabled(element, disabled) {
+      if (element instanceof AgAbstractInputField) {
+        element.setDisabled(disabled);
+      } else if (_isComponent(element)) {
+        _setDisabled(element.getGui(), disabled);
+      }
+    }
+    attachElementOnChange(element, listener) {
+      if (element instanceof AgAbstractInputField) {
+        element.onValueChange(listener);
+      }
+      if (element instanceof AgInputTextField) {
+        element.onValueClear(() => this.onUiCleared());
+      }
+    }
+    forEachInput(cb) {
+      for (let position = 0, len = this.getNumConditions(); position < len; ++position) {
+        this.forEachPositionTypeInput(position, this.getConditionType(position), cb);
+      }
+    }
+    forEachPositionInput(position, cb) {
+      const type = this.getConditionType(position);
+      this.forEachPositionTypeInput(position, type, cb);
+    }
+    forEachPositionTypeInput(position, type, cb) {
+      const numberOfInputs = getNumberOfInputs(type, this.optionsFactory);
+      const inputs = this.getInputs(position);
+      for (let index2 = 0; index2 < inputs.length; index2++) {
+        const input = inputs[index2];
+        if (input != null) {
+          cb(input, index2, position, numberOfInputs);
+        }
+      }
+    }
+    isConditionDisabled(position, lastUiCompletePosition) {
+      if (this.isReadOnly()) {
+        return true;
+      }
+      if (position === 0) {
+        return false;
+      }
+      return position > lastUiCompletePosition + 1;
+    }
+    isConditionBodyVisible(position) {
+      return this.conditionNumberOfInputs(position) > 0;
+    }
+    // returns true if the UI represents a working filter, eg all parts are filled out.
+    // eg if text filter and textfield blank then returns false.
+    isConditionUiComplete(position) {
+      if (position >= this.getNumConditions()) {
+        return false;
+      }
+      const type = this.getConditionType(position);
+      if (!type || type === "empty") {
+        return false;
+      }
+      if (this.getValues(position).some((v) => v == null)) {
+        return false;
+      }
+      if (this.positionHasInvalidInputs(position)) {
+        return false;
+      }
+      return true;
+    }
+    getNumConditions() {
+      return this.eTypes.length;
+    }
+    getUiCompleteConditions() {
+      const conditions = [];
+      for (let position = 0; position < this.getNumConditions(); position++) {
+        if (this.isConditionUiComplete(position)) {
+          conditions.push(this.createCondition(position));
+        }
+      }
+      return conditions;
+    }
+    createMissingConditionsAndOperators() {
+      if (this.isReadOnly()) {
+        return;
+      }
+      this.createConditionsUpTo(this.numAlwaysVisibleConditions);
+    }
+    /** A join operator joins a condition to the one before it, so the first is not preceded by one. */
+    createConditionsUpTo(count) {
+      for (let i = this.getNumConditions(); i < count; i++) {
+        if (i > 0) {
+          this.createJoinOperatorPanel();
+        }
+        this.createOption();
+      }
+    }
+    resetUiToDefaults(silent) {
+      this.removeConditionsForModel(this.isReadOnly() ? 1 : this.numAlwaysVisibleConditions);
+      this.eTypes.forEach((eType) => this.resetType(eType));
+      this.eJoinAnds.forEach(
+        (eJoinOperatorAnd, index2) => this.resetJoinOperatorAnd(eJoinOperatorAnd, index2, this.joinOperatorId + index2)
+      );
+      this.eJoinOrs.forEach(
+        (eJoinOperatorOr, index2) => this.resetJoinOperatorOr(eJoinOperatorOr, index2, this.joinOperatorId + index2)
+      );
+      this.joinOperatorId++;
+      this.forEachInput((element) => this.resetInput(element));
+      this.resetPlaceholder();
+      this.createMissingConditionsAndOperators();
+      this.lastUiCompletePosition = null;
+      this.refreshInputValidation();
+      this.updateUiVisibility();
+      if (!silent) {
+        this.params.onUiChange(this.getUiChangeEventParams());
+      }
+    }
+    resetType(eType) {
+      eType.setValue(this.optionsFactory.defaultOption, true).setAriaLabel(this.translateColumnLabel("filteringOperator")).setDisabled(this.isReadOnly() || this.filterListOptions.length <= 1);
+    }
+    resetJoinOperatorAnd(eJoinOperatorAnd, index2, uniqueGroupId) {
+      this.resetJoinOperator(
+        eJoinOperatorAnd,
+        index2,
+        this.defaultJoinOperator === "AND",
+        this.translate("andCondition"),
+        uniqueGroupId
+      );
+    }
+    resetJoinOperatorOr(eJoinOperatorOr, index2, uniqueGroupId) {
+      this.resetJoinOperator(
+        eJoinOperatorOr,
+        index2,
+        this.defaultJoinOperator === "OR",
+        this.translate("orCondition"),
+        uniqueGroupId
+      );
+    }
+    resetJoinOperator(eJoinOperator, index2, value, label, uniqueGroupId) {
+      this.updateJoinOperatorDisabled(
+        eJoinOperator.setValue(value, true).setName(`ag-simple-filter-and-or-${this.getCompId()}-${uniqueGroupId}`).setLabel(label),
+        index2
+      );
+    }
+    updateJoinOperatorsDisabled() {
+      const updater = (eJoinOperator, index2) => this.updateJoinOperatorDisabled(eJoinOperator, index2);
+      this.eJoinAnds.forEach(updater);
+      this.eJoinOrs.forEach(updater);
+    }
+    updateJoinOperatorDisabled(eJoinOperator, index2) {
+      eJoinOperator.setDisabled(this.isReadOnly() || index2 > 0);
+    }
+    resetInput(element) {
+      this.setElementValue(element, null);
+      this.setElementDisabled(element, this.isReadOnly());
+    }
+    // puts model values into the UI
+    setConditionIntoUi(model, position) {
+      const values = this.mapValuesFromModel(model, this.optionsFactory);
+      this.forEachInput((element, index2, elPosition) => {
+        var _a6;
+        if (elPosition !== position) {
+          return;
+        }
+        this.setElementValue(element, (_a6 = values[index2]) != null ? _a6 : null);
+      });
+    }
+    // after floating filter changes, this sets the 'value' section. this is implemented by the base class
+    // (as that's where value is controlled), the 'type' part from the floating filter is dealt with in this class.
+    setValueFromFloatingFilter(value) {
+      this.forEachInput((element, index2, position) => {
+        this.setElementValue(element, index2 === 0 && position === 0 ? value : null, true);
+      });
+    }
+    addChangedListeners(eType, position) {
+      if (this.isReadOnly()) {
+        return;
+      }
+      eType.onValueChange(this.typeListener);
+      this.attachInputsOnChange(position);
+    }
+    /** Re-attachable on its own: a replaced input carries none of the original's listeners. */
+    attachInputsOnChange(position) {
+      if (this.isReadOnly()) {
+        return;
+      }
+      this.forEachPositionInput(position, (element) => {
+        this.attachElementOnChange(element, this.listener);
+      });
+    }
+    isInputInvalid(_element) {
+      return false;
+    }
+    /** Whether the element holds a whole value, i.e. one its filter has had the chance to reject. */
+    isInputValueSettled(_element) {
+      return true;
+    }
+    /** Reached per keystroke through `canApply`, so it stops at the first invalid condition. */
+    hasInvalidInputs() {
+      for (let position = 0, len = this.getNumConditions(); position < len; ++position) {
+        if (this.positionHasInvalidInputs(position, true)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    /**
+     * Past `numberOfInputs` an element is mounted but not part of the condition, so its message is not either.
+     * Unsettled inputs count unless `settledOnly`: whether a condition may be applied is not whether it is stable.
+     */
+    positionHasInvalidInputs(position, settledOnly) {
+      let invalidInputs = false;
+      this.forEachPositionInput(position, (element, index2, _p, numberOfInputs) => {
+        invalidInputs || (invalidInputs = index2 < numberOfInputs && (!settledOnly || this.isInputValueSettled(element)) && this.isInputInvalid(element));
+      });
+      return invalidInputs;
+    }
+    canApply(_model) {
+      return !this.hasInvalidInputs();
+    }
+    isReadOnly() {
+      return !!this.params.readOnly;
+    }
+  };
+  var SimpleFilterHandler = class extends BeanStub {
+    constructor(mapValuesFromModel, defaultOptions) {
+      super();
+      this.mapValuesFromModel = mapValuesFromModel;
+      this.defaultOptions = defaultOptions;
+      this.warnedKeys = /* @__PURE__ */ new Set();
+    }
+    /** An empty string is a value the text filter can match, so only a scalar filter widens absence beyond `null`. */
+    isNullValue(cellValue) {
+      return cellValue == null;
+    }
+    /**
+     * Once per key, never per row: a log call formats its message and doc URL before the once-per-message guard
+     * discards the duplicate. A Custom Filter Option owns its key, so a skipped predicate is a missing value.
+     */
+    warnUnexpectedFilterType(type) {
+      if (this.optionsFactory.getCustomOption(type) || this.warnedKeys.has(type)) {
+        return;
+      }
+      this.warnedKeys.add(type);
+      this.warn(76, { filterModelType: type });
+    }
+    init(params) {
+      const filterParams = params.filterParams;
+      const optionsFactory = new OptionsFactory();
+      this.optionsFactory = optionsFactory;
+      optionsFactory.init(this.beans.log, filterParams, this.defaultOptions);
+      this.filterModelFormatter = this.createManagedBean(
+        this.createModelFormatter(optionsFactory, filterParams, params.column)
+      );
+      this.updateParams(params);
+      this.validateModel(params);
+    }
+    refresh(params) {
+      if (params.source === "colDef") {
+        const filterParams = params.filterParams;
+        const optionsFactory = this.optionsFactory;
+        optionsFactory.refresh(this.beans.log, filterParams, this.defaultOptions);
+        this.filterModelFormatter.updateParams({ optionsFactory, filterParams });
+        this.updateParams(params);
+      }
+      this.validateModel(params);
+    }
+    updateParams(params) {
+      this.params = params;
+    }
+    doesFilterPass(params) {
+      var _a6;
+      const model = params.model;
+      if (model == null) {
+        return true;
+      }
+      const { operator } = model;
+      const models = [];
+      if (operator) {
+        const combinedModel = model;
+        models.push(...(_a6 = combinedModel.conditions) != null ? _a6 : []);
+      } else {
+        models.push(model);
+      }
+      if (!models.length) {
+        return true;
+      }
+      const combineFunction = operator && operator === "OR" ? "some" : "every";
+      const cellValue = this.params.getValue(params.node);
+      return models[combineFunction]((m) => this.individualConditionPasses(params, m, cellValue));
+    }
+    getModelAsString(model, source) {
+      var _a6;
+      return (_a6 = this.filterModelFormatter.getModelAsString(model, source)) != null ? _a6 : "";
+    }
+    validateModel(params) {
+      var _a6;
+      const {
+        model,
+        filterParams: { maxNumConditions }
+      } = params;
+      if (model == null) {
+        return;
+      }
+      const isCombined = isCombinedFilterModel(model);
+      let conditions = (_a6 = isCombined ? model.conditions : [model]) != null ? _a6 : [];
+      const filterType = this.filterType;
+      let needsUpdate = model.filterType !== filterType;
+      const conditionLimit = getConditionLimit(maxNumConditions);
+      if (conditionLimit !== null && conditions.length > conditionLimit) {
+        conditions = conditions.slice(0, conditionLimit);
+        needsUpdate = true;
+      }
+      const ownConditions = [];
+      for (let i = 0, len = conditions.length; i < len; ++i) {
+        const condition = conditions[i];
+        const ownCondition = this.toOwnCondition(condition, model.filterType);
+        if (ownCondition === null) {
+          this.params = {
+            ...params,
+            model: null
+          };
+          params.onModelChange(null);
+          return;
+        }
+        if (ownCondition !== condition) {
+          needsUpdate = true;
+        }
+        ownConditions.push(ownCondition);
+      }
+      conditions = ownConditions;
+      if (needsUpdate) {
+        let updatedModel;
+        if (conditions.length === 1) {
+          updatedModel = { ...conditions[0], filterType };
+        } else {
+          updatedModel = { ...model, filterType };
+          if (isCombined && model.conditions) {
+            updatedModel.conditions = conditions;
+          }
+        }
+        this.params = {
+          ...params,
+          model: updatedModel
+        };
+        params.onModelChange(updatedModel);
+      }
+    }
+    /** The condition as this filter's model holds it, or `null` when this filter cannot apply it. */
+    toOwnCondition(condition, modelFilterType) {
+      var _a6;
+      const optionsFactory = this.optionsFactory;
+      const type = condition.type;
+      if (!optionsFactory.hasOption(type)) {
+        return null;
+      }
+      const filterType = this.filterType;
+      const conditionFilterType = (_a6 = condition.filterType) != null ? _a6 : modelFilterType;
+      if (conditionFilterType == null || conditionFilterType === filterType) {
+        return condition.filterType === filterType ? condition : { ...condition, filterType };
+      }
+      const foreignCondition = condition;
+      const numberOfInputs = getNumberOfInputs(type, optionsFactory);
+      if (numberOfInputs === 0) {
+        return { ...condition, filterType };
+      }
+      const filter = this.toOwnModelValue(foreignCondition.filter);
+      if (filter === null) {
+        return null;
+      }
+      if (numberOfInputs === 1) {
+        return { ...condition, filterType, filter };
+      }
+      const filterTo = this.toOwnModelValue(foreignCondition.filterTo);
+      return filterTo === null ? null : { ...condition, filterType, filter, filterTo };
+    }
+    /** returns true if the row passes the said condition */
+    individualConditionPasses(params, filterModel, cellValue) {
+      const optionsFactory = this.optionsFactory;
+      const values = this.mapValuesFromModel(filterModel, optionsFactory);
+      const customFilterOption = optionsFactory.getCustomOption(filterModel.type);
+      const customFilterResult = evaluateCustomFilter(
+        customFilterOption,
+        values,
+        cellValue,
+        this.beans.gos,
+        this.params.column
+      );
+      if (customFilterResult != null) {
+        return customFilterResult;
+      }
+      if (this.isNullValue(cellValue)) {
+        return this.evaluateNullValue(filterModel.type);
+      }
+      return this.evaluateNonNullValue(values, cellValue, filterModel, params);
+    }
+  };
+  var TEXT_FILTER_TYPE_KEYS = {
+    contains: "Contains",
+    notContains: "NotContains",
+    equals: "TextEquals",
+    notEqual: "TextNotEqual",
+    startsWith: "StartsWith",
+    endsWith: "EndsWith",
+    inRange: "InRange"
+  };
+  var SimpleFilterModelFormatter = class extends BeanStub {
+    constructor(optionsFactory, filterParams, column) {
+      super();
+      this.optionsFactory = optionsFactory;
+      this.filterParams = filterParams;
+      this.column = column;
+    }
+    /** Read per call, so a `colDef` refresh that replaces the formatter reaches the summary. */
+    getValueFormatter() {
+      return void 0;
+    }
+    // used by:
+    // 1) NumberFloatingFilter & TextFloatingFilter: Always, for both when editable and read only.
+    // 2) DateFloatingFilter: Only when read only (as we show text rather than a date picker when read only)
+    getModelAsString(model, source) {
+      var _a6, _b3, _c;
+      const translate = this.getLocaleTextFunc();
+      const forToolPanel = source === "filterToolPanel";
+      if (!model) {
+        return forToolPanel ? translateForFilter(this, "filterSummaryInactive") : null;
+      }
+      const isCombined = model.operator != null;
+      if (isCombined) {
+        const combinedModel = model;
+        const conditions = (_a6 = combinedModel.conditions) != null ? _a6 : [];
+        const customOptions = conditions.map((condition) => this.getModelAsString(condition, source));
+        const joinOperatorTranslateKey = combinedModel.operator === "AND" ? "andCondition" : "orCondition";
+        const operator = translateForFilter(this, joinOperatorTranslateKey);
+        let summary = (_b3 = customOptions[0]) != null ? _b3 : "";
+        for (let i = 1, len = customOptions.length; i < len; ++i) {
+          summary = _translateTokens(translate, "filterSummaryJoin", "${left} ${operator} ${right}", {
+            left: summary,
+            operator,
+            right: (_c = customOptions[i]) != null ? _c : ""
+          });
+        }
+        return summary;
+      } else if (model.type === "blank" || model.type === "notBlank") {
+        return forToolPanel ? translateForFilter(this, model.type === "blank" ? "filterSummaryBlank" : "filterSummaryNotBlank") : translate(model.type, model.type);
+      } else {
+        const condition = model;
+        const customOption = this.optionsFactory.getCustomOption(condition.type);
+        const numberOfInputs = customOption ? _getCustomOptionNumberOfInputs(customOption) : void 0;
+        if (customOption && numberOfInputs === 0) {
+          return _getCustomOptionDisplayName(customOption, translate);
+        }
+        return this.conditionToString(
+          condition,
+          forToolPanel,
+          condition.type === "inRange" || numberOfInputs === 2,
+          customOption == null ? void 0 : customOption.displayKey,
+          customOption == null ? void 0 : customOption.displayName
+        );
+      }
+    }
+    updateParams(params) {
+      const { optionsFactory, filterParams } = params;
+      this.optionsFactory = optionsFactory;
+      this.filterParams = filterParams;
+    }
+    conditionForToolPanel(type, isRange, getFilter, getFilterTo, customDisplayKey, customDisplayName) {
+      let typeValue;
+      const typeKey = this.getTypeKey(type);
+      if (typeKey) {
+        typeValue = translateForFilter(this, typeKey);
+      }
+      if (customDisplayKey && customDisplayName) {
+        typeValue = this.getLocaleTextFunc()(customDisplayKey, customDisplayName);
+      }
+      if (typeValue != null) {
+        const value = isRange ? translateForFilter(this, "filterSummaryInRangeValues", { from: getFilter(), to: getFilterTo() }) : getFilter();
+        return _translateTokens(this.getLocaleTextFunc(), "filterSummaryCondition", "${operator} ${value}", {
+          operator: typeValue,
+          value
+        });
+      }
+      return null;
+    }
+    getTypeKey(type) {
+      const suffix = this.filterTypeKeys[type];
+      return suffix ? `filterSummary${suffix}` : null;
+    }
+    formatValue(value) {
+      var _a6;
+      const valueFormatter = this.getValueFormatter();
+      return valueFormatter ? (_a6 = valueFormatter(value != null ? value : null)) != null ? _a6 : "" : String(value);
+    }
+  };
+  var FloatingFilterTextInputService = class extends BeanStub {
+    /** A hook, not the pattern itself: importing the guard here would put it in the text filter's bundle. */
+    constructor(onInputCreated) {
+      super();
+      this.onInputCreated = onInputCreated;
+      this.eInput = RefPlaceholder;
+      this.onValueChanged = () => {
+      };
+      this.onValueCleared = () => {
+      };
+    }
+    setupGui(parentElement) {
+      var _a6;
+      const field = this.createManagedBean(
+        new AgInputTextField({
+          clearButton: true,
+          onValueClear: () => this.onValueCleared()
+        })
+      );
+      this.eInput = field;
+      (_a6 = this.onInputCreated) == null ? void 0 : _a6.call(this, field);
+      const eInput = field.getGui();
+      parentElement.appendChild(eInput);
+      const listener = (e3) => {
+        if (!field.isReadOnly()) {
+          this.onValueChanged(e3);
+        }
+      };
+      this.addManagedListeners(eInput, {
+        input: listener,
+        keydown: listener
+      });
+    }
+    setEditable(editable) {
+      this.eInput.setReadOnly(!editable);
+    }
+    isFocused() {
+      return _getActiveDomElement(this.beans) === this.eInput.getInputElement();
+    }
+    getValue() {
+      return this.eInput.getValue();
+    }
+    getInputText() {
+      return this.getInputElement().value;
+    }
+    getInputElement() {
+      return this.eInput.getInputElement();
+    }
+    setValue(value, silent) {
+      this.eInput.setValue(value, silent);
+    }
+    setValueChangedListener(listener) {
+      this.onValueChanged = listener;
+    }
+    setValueClearedListener(listener) {
+      this.onValueCleared = listener;
+    }
+    setParams({ ariaLabel, autoComplete, placeholder, clearButton }) {
+      const { eInput } = this;
+      this.setAriaLabel(ariaLabel);
+      eInput.setAutoComplete(autoComplete);
+      eInput.setClearButtonEnabled(clearButton);
+      eInput.setSearchIcon(!!placeholder);
+      eInput.setInputPlaceholder(placeholder);
+    }
+    setAriaLabel(ariaLabel) {
+      this.eInput.setInputAriaLabel(ariaLabel);
+    }
+  };
+  var defaultLowercaseFormatter = (from) => from == null ? null : from.toString().toLowerCase();
+  var TEXT_COMPARISONS = {
+    contains: (value, filterText) => value.includes(filterText),
+    notContains: (value, filterText) => !value.includes(filterText),
+    equals: (value, filterText) => value === filterText,
+    notEqual: (value, filterText) => value != filterText,
+    startsWith: (value, filterText) => value.startsWith(filterText),
+    endsWith: (value, filterText) => value.endsWith(filterText)
+  };
+  function trimInputForFilter(value) {
+    const trimmedInput = value == null ? void 0 : value.trim();
+    return trimmedInput === "" ? value : trimmedInput;
+  }
+  function mapValuesFromTextFilterModel(filterModel, optionsFactory) {
+    const { filter, filterTo, type } = filterModel != null ? filterModel : {};
+    return [filter || null, filterTo || null].slice(0, getNumberOfInputs(type, optionsFactory));
+  }
+  var SimpleFloatingFilter = class extends Component {
+    constructor() {
+      super(...arguments);
+      this.defaultDebounceMs = 0;
+    }
+    setLastTypeFromModel(model) {
+      var _a6;
+      if (!model) {
+        this.lastType = this.optionsFactory.defaultOption;
+        return;
+      }
+      const isCombined = model.operator;
+      let condition;
+      if (isCombined) {
+        const combinedModel = model;
+        condition = (_a6 = combinedModel.conditions) == null ? void 0 : _a6[0];
+      } else {
+        condition = model;
+      }
+      this.lastType = condition ? condition.type : this.optionsFactory.defaultOption;
+    }
+    canWeEditAfterModelFromParentFilter(model) {
+      if (!model) {
+        return this.isTypeEditable(this.lastType);
+      }
+      const isCombined = model.operator;
+      if (isCombined) {
+        return false;
+      }
+      const simpleModel = model;
+      return this.isTypeEditable(simpleModel.type);
+    }
+    init(params) {
+      this.params = params;
+      const reactive = this.gos.get("enableFilterHandlers");
+      this.reactive = reactive;
+      this.setParams(params);
+      this.addManagedListeners(params.column, { headerNameChanged: () => this.refreshAriaLabel() });
+      if (reactive) {
+        const reactiveParams = params;
+        this.onModelUpdated(reactiveParams.model);
+      }
+    }
+    setParams(params) {
+      const optionsFactory = new OptionsFactory();
+      this.optionsFactory = optionsFactory;
+      optionsFactory.init(this.beans.log, params.filterParams, this.defaultOptions);
+      this.filterModelFormatter = this.createManagedBean(
+        this.createModelFormatter(optionsFactory, params.filterParams, params.column)
+      );
+      this.setSimpleParams(params, false);
+    }
+    setSimpleParams(params, update = true) {
+      const defaultOption = this.optionsFactory.defaultOption;
+      if (!update) {
+        this.lastType = defaultOption;
+      }
+      this.readOnly = !!params.filterParams.readOnly;
+      const editable = this.isTypeEditable(defaultOption);
+      this.setEditable(editable);
+    }
+    refresh(params) {
+      this.params = params;
+      const reactiveParams = params;
+      const reactive = this.reactive;
+      if (!reactive || reactiveParams.source === "colDef") {
+        this.updateParams(params);
+      }
+      if (reactive) {
+        const { source, model } = reactiveParams;
+        if (source === "dataChanged" || source === "ui") {
+          return;
+        }
+        this.onModelUpdated(model);
+      }
+    }
+    updateParams(params) {
+      const optionsFactory = this.optionsFactory;
+      optionsFactory.refresh(this.beans.log, params.filterParams, this.defaultOptions);
+      this.setSimpleParams(params);
+      this.filterModelFormatter.updateParams({
+        optionsFactory,
+        filterParams: params.filterParams
+      });
+    }
+    onParentModelChanged(model, event) {
+      if ((event == null ? void 0 : event.afterFloatingFilter) || (event == null ? void 0 : event.afterDataChange)) {
+        return;
+      }
+      this.onModelUpdated(model);
+    }
+    isTypeEditable(type) {
+      return !!type && !this.readOnly && getNumberOfInputs(type, this.optionsFactory) === 1;
+    }
+    getAriaLabel(column) {
+      return _getFloatingFilterAriaLabel(this.beans, column, this.getLocaleTextFunc());
+    }
+  };
+  var TextInputFloatingFilterElement = {
+    tag: "div",
+    ref: "eFloatingFilterInputContainer",
+    cls: "ag-floating-filter-input",
+    role: "presentation"
+  };
+  var TextInputFloatingFilter = class extends SimpleFloatingFilter {
+    constructor() {
+      super(...arguments);
+      this.eFloatingFilterInputContainer = RefPlaceholder;
+      this.pendingEdit = false;
+      this.editable = false;
+      this.defaultDebounceMs = 500;
+    }
+    postConstruct() {
+      this.setTemplate(TextInputFloatingFilterElement);
+      _addReadOnlyFilterInputListeners(
+        this,
+        this.eFloatingFilterInputContainer,
+        () => this.params.showParentFilter()
+      );
+    }
+    onModelUpdated(model) {
+      var _a6;
+      const { inputSvc } = this;
+      this.setLastTypeFromModel(model);
+      this.setEditable(this.canWeEditAfterModelFromParentFilter(model));
+      if (inputSvc.isFocused() && this.pendingEdit) {
+        return;
+      }
+      inputSvc.setValue(this.filterModelFormatter.getModelAsString(model));
+      (_a6 = this.refreshValueTooltip) == null ? void 0 : _a6.call(this);
+      this.pendingEdit = false;
+    }
+    setParams(params) {
+      this.setupFloatingFilterInputService(params);
+      super.setParams(params);
+      this.setTextInputParams(params);
+      this.refreshValueTooltip = _addFloatingFilterValueTooltip(
+        this,
+        this.beans,
+        () => this.params.column,
+        () => this.inputSvc.getInputElement()
+      );
+    }
+    setupFloatingFilterInputService(params) {
+      this.inputSvc = this.createFloatingFilterInputService(params);
+      this.inputSvc.setupGui(this.eFloatingFilterInputContainer);
+    }
+    setTextInputParams(params) {
+      var _a6;
+      const { inputSvc, defaultDebounceMs, readOnly } = this;
+      const { filterPlaceholder, column, browserAutoComplete, filterParams } = params;
+      const filterOptionKey = (_a6 = this.lastType) != null ? _a6 : this.optionsFactory.defaultOption;
+      const parentFilterPlaceholder = params.filterParams.filterPlaceholder;
+      const placeholder = filterPlaceholder === true ? getPlaceholderText(this, parentFilterPlaceholder, "filterOoo", filterOptionKey, this.optionsFactory) : filterPlaceholder || void 0;
+      inputSvc.setParams({
+        ariaLabel: this.getAriaLabel(column),
+        autoComplete: browserAutoComplete != null ? browserAutoComplete : filterParams.browserAutoComplete,
+        placeholder,
+        clearButton: !readOnly
+      });
+      this.applyActive = _isUseApplyButton(filterParams);
+      if (!readOnly) {
+        const debounceMs = getDebounceMs(this.beans.log, filterParams, defaultDebounceMs);
+        const debouncedSync = _debounce(this, this.syncUpWithParentFilter.bind(this), debounceMs);
+        let debounceTimeout;
+        inputSvc.setValueChangedListener((e3) => {
+          this.pendingEdit = true;
+          debounceTimeout = debouncedSync(e3);
+        });
+        inputSvc.setValueClearedListener(() => {
+          var _a7;
+          (_a7 = this.refreshValueTooltip) == null ? void 0 : _a7.call(this);
+          clearTimeout(debounceTimeout);
+          if (this.editable) {
+            this.syncUpWithParentFilter();
+          } else {
+            _clearFloatingFilterModel(this.beans, this.params);
+          }
+        });
+      }
+    }
+    updateParams(params) {
+      super.updateParams(params);
+      this.setTextInputParams(params);
+    }
+    recreateFloatingFilterInputService(params) {
+      var _a6;
+      const previous = this.inputSvc;
+      const value = previous.getInputText();
+      _clearElement(this.eFloatingFilterInputContainer);
+      this.destroyBean(previous);
+      this.setupFloatingFilterInputService(params);
+      this.inputSvc.setValue(value, true);
+      (_a6 = this.refreshValueTooltip) == null ? void 0 : _a6.call(this);
+    }
+    syncUpWithParentFilter(e3) {
+      var _a6;
+      const isEnterKey = (e3 == null ? void 0 : e3.key) === KeyCode.ENTER;
+      const reactive = this.reactive;
+      if (reactive) {
+        const reactiveParams = this.params;
+        reactiveParams.onUiChange();
+      }
+      if (this.applyActive && !isEnterKey) {
+        return;
+      }
+      this.pendingEdit = false;
+      const { inputSvc, params, lastType } = this;
+      let value = inputSvc.getValue();
+      if (params.filterParams.trimInput) {
+        value = trimInputForFilter(value);
+        inputSvc.setValue(value, true);
+        (_a6 = this.refreshValueTooltip) == null ? void 0 : _a6.call(this);
+      }
+      if (reactive) {
+        const reactiveParams = params;
+        const model = reactiveParams.model;
+        const parsedValue = this.convertValue(value);
+        const newModel = parsedValue == null ? null : {
+          ...model != null ? model : {
+            filterType: this.filterType,
+            type: lastType != null ? lastType : this.optionsFactory.defaultOption
+          },
+          filter: parsedValue
+        };
+        reactiveParams.onModelChange(newModel, { afterFloatingFilter: true });
+      } else {
+        params.parentFilterInstance((filterInstance) => {
+          filterInstance == null ? void 0 : filterInstance.onFloatingFilterChanged(lastType || null, value || null);
+        });
+      }
+    }
+    convertValue(value) {
+      return value || null;
+    }
+    refreshAriaLabel() {
+      this.inputSvc.setAriaLabel(this.getAriaLabel(this.params.column));
+    }
+    setEditable(editable) {
+      var _a6;
+      this.editable = editable;
+      this.inputSvc.setEditable(editable);
+      (_a6 = this.refreshValueTooltip) == null ? void 0 : _a6.call(this);
+    }
+  };
+  var DEFAULT_TEXT_FILTER_OPTIONS = [
+    "contains",
+    "notContains",
+    "equals",
+    "notEqual",
+    "startsWith",
+    "endsWith",
+    "blank",
+    "notBlank"
+  ];
+  var TextFilter = class extends SimpleFilter {
+    constructor() {
+      super("textFilter", mapValuesFromTextFilterModel, DEFAULT_TEXT_FILTER_OPTIONS);
+      this.filterType = "text";
+      this.eValuesFrom = [];
+      this.eValuesTo = [];
+      this.defaultDebounceMs = 500;
+    }
+    createCondition(position) {
+      const type = this.getConditionType(position);
+      const model = {
+        filterType: this.filterType,
+        type
+      };
+      const values = this.getValues(position);
+      if (values.length > 0) {
+        model.filter = values[0];
+      }
+      if (values.length > 1) {
+        model.filterTo = values[1];
+      }
+      return model;
+    }
+    areSimpleModelsEqual(aSimple, bSimple) {
+      return aSimple.filter === bSimple.filter && aSimple.filterTo === bSimple.filterTo && aSimple.type === bSimple.type;
+    }
+    getInputs(position) {
+      const { eValuesFrom, eValuesTo } = this;
+      if (position >= eValuesFrom.length) {
+        return [null, null];
+      }
+      return [eValuesFrom[position], eValuesTo[position]];
+    }
+    getValues(position) {
+      const result = [];
+      this.forEachPositionInput(position, (element, index2, _elPosition, numberOfInputs) => {
+        if (index2 < numberOfInputs) {
+          result.push(_makeNull(element.getValue()));
+        }
+      });
+      return result;
+    }
+    createEValue() {
+      const eCondition = _createElement({ tag: "div", cls: "ag-filter-body", role: "presentation" });
+      const { eValuesFrom, eValuesTo } = this;
+      this.createFromToElement(eCondition, eValuesFrom, "from");
+      this.createFromToElement(eCondition, eValuesTo, "to");
+      return eCondition;
+    }
+    createFromToElement(eCondition, eValues, fromTo) {
+      const eValue = this.createManagedBean(
+        new AgInputTextField({ clearButton: true, searchIcon: true, autoComplete: this.params.browserAutoComplete })
+      );
+      eValue.addCss(`ag-filter-${fromTo}`);
+      eValue.addCss("ag-filter-filter");
+      eValues.push(eValue);
+      eCondition.appendChild(eValue.getGui());
+    }
+    removeEValues(startPosition, deleteCount) {
+      const removeComps = (eGui) => this.removeComponents(eGui, startPosition, deleteCount);
+      const { eValuesFrom, eValuesTo } = this;
+      removeComps(eValuesFrom);
+      removeComps(eValuesTo);
+    }
+  };
+  var TextFilterModelFormatter = class extends SimpleFilterModelFormatter {
+    constructor() {
+      super(...arguments);
+      this.filterTypeKeys = TEXT_FILTER_TYPE_KEYS;
+    }
+    conditionToString(condition, forToolPanel, isRange, customDisplayKey, customDisplayName) {
+      const { filter, filterTo, type } = condition;
+      if (forToolPanel) {
+        const getValueFunc = (value) => () => translateForFilter(this, "filterSummaryTextQuote", [value]);
+        const valueForToolPanel = this.conditionForToolPanel(
+          type,
+          isRange,
+          getValueFunc(filter),
+          getValueFunc(filterTo),
+          customDisplayKey,
+          customDisplayName
+        );
+        if (valueForToolPanel != null) {
+          return valueForToolPanel;
+        }
+      }
+      if (isRange) {
+        return `${filter}-${filterTo}`;
+      }
+      if (filter != null) {
+        return `${filter}`;
+      }
+      return `${type}`;
+    }
+  };
+  var defaultMatcher = ({ filterOption, value, filterText }) => {
+    if (filterText == null || value == null) {
+      return false;
+    }
+    const compare = filterOption == null ? void 0 : _getOwn(TEXT_COMPARISONS, filterOption);
+    return compare ? compare(value, filterText) : false;
+  };
+  var defaultFormatter = (from) => from;
+  var TextFilterHandler = class extends SimpleFilterHandler {
+    constructor() {
+      super(mapValuesFromTextFilterModel, DEFAULT_TEXT_FILTER_OPTIONS);
+      this.filterType = "text";
+    }
+    createModelFormatter(optionsFactory, filterParams, column) {
+      return new TextFilterModelFormatter(optionsFactory, filterParams, column);
+    }
+    updateParams(params) {
+      var _a6, _b3;
+      super.updateParams(params);
+      const filterParams = params.filterParams;
+      const textFormatter = filterParams.textFormatter;
+      this.matcher = (_a6 = filterParams.textMatcher) != null ? _a6 : defaultMatcher;
+      this.textFormatter = textFormatter && ((from) => from == null ? null : textFormatter(from, filterCallbackParams(this.beans.gos, params.column, "columnFilter")));
+      this.formatter = (_b3 = this.textFormatter) != null ? _b3 : filterParams.caseSensitive ? defaultFormatter : defaultLowercaseFormatter;
+    }
+    /** The key is checked rather than the matcher's answer, which cannot distinguish "no match" from "unknown". */
+    isUnmatchable(type) {
+      return this.matcher === defaultMatcher && (type == null || !_getOwn(TEXT_COMPARISONS, type));
+    }
+    evaluateNullValue(filterType) {
+      if (filterType !== "blank" && filterType !== "notBlank" && this.isUnmatchable(filterType)) {
+        this.warnUnexpectedFilterType(filterType);
+        return false;
+      }
+      return filterType === "notEqual" || filterType === "notContains" || filterType === "blank";
+    }
+    evaluateNonNullValue(values, cellValue, filterModel, params) {
+      const formattedValues = values.map((v) => this.formatter(v)) || [];
+      const cellValueFormatted = this.formatter(cellValue);
+      const { api, colDef, column, context } = this.params;
+      const type = filterModel.type;
+      if (type === "blank") {
+        return _isBlank(cellValue);
+      } else if (type === "notBlank") {
+        return _hasValue(cellValue);
+      }
+      if (this.isUnmatchable(type)) {
+        this.warnUnexpectedFilterType(type);
+        return false;
+      }
+      const matcher = this.matcher;
+      const matcherParams = {
+        api,
+        colDef,
+        column,
+        context,
+        node: params.node,
+        data: params.data,
+        filterOption: type,
+        value: cellValueFormatted,
+        textFormatter: this.textFormatter,
+        source: "columnFilter"
+      };
+      return formattedValues.some((v) => matcher({ ...matcherParams, filterText: v }));
+    }
+    processModelToApply(model) {
+      if (model && this.params.filterParams.trimInput) {
+        const processCondition = (condition) => {
+          var _a6, _b3;
+          const newCondition = {
+            ...condition
+          };
+          const { filter, filterTo } = condition;
+          if (filter) {
+            newCondition.filter = (_a6 = trimInputForFilter(filter)) != null ? _a6 : null;
+          }
+          if (filterTo) {
+            newCondition.filterTo = (_b3 = trimInputForFilter(filterTo)) != null ? _b3 : null;
+          }
+          return newCondition;
+        };
+        if (isCombinedFilterModel(model)) {
+          return {
+            ...model,
+            conditions: model.conditions.map(processCondition)
+          };
+        }
+        return processCondition(model);
+      }
+      return model;
+    }
+    toOwnModelValue(value) {
+      if (typeof value === "string") {
+        return value === "" ? null : value;
+      }
+      return typeof value === "number" && Number.isFinite(value) || typeof value === "bigint" ? String(value) : null;
+    }
+  };
+  var TextFloatingFilter = class extends TextInputFloatingFilter {
+    constructor() {
+      super(...arguments);
+      this.filterType = "text";
+      this.defaultOptions = DEFAULT_TEXT_FILTER_OPTIONS;
+    }
+    createModelFormatter(optionsFactory, filterParams, column) {
+      return new TextFilterModelFormatter(optionsFactory, filterParams, column);
+    }
+    createFloatingFilterInputService() {
+      return this.createManagedBean(new FloatingFilterTextInputService());
+    }
+  };
   var FilterCoreModule = {
     moduleName: "FilterCore",
     version: VERSION2,
@@ -61149,6 +63902,23 @@ ${inheritanceCss}}
     version: VERSION2,
     userComponents: { agReadOnlyFloatingFilter: ReadOnlyFloatingFilter },
     dependsOn: [ColumnFilterModule]
+  };
+  var TextFilterModule = {
+    moduleName: "TextFilter",
+    version: VERSION2,
+    dependsOn: [ColumnFilterModule],
+    userComponents: {
+      agTextColumnFilter: {
+        classImp: TextFilter,
+        params: {
+          useForm: true
+        }
+      },
+      agTextColumnFloatingFilter: TextFloatingFilter
+    },
+    dynamicBeans: {
+      agTextColumnFilterHandler: TextFilterHandler
+    }
   };
   var TOUCH_SCROLL_EXCLUDE_SELECTOR = `${FORM_FIELD_SELECTOR}, a, [contenteditable]:not([contenteditable="false"]), .ag-row-drag, .ag-header-cell-resize, .ag-fill-handle, .ag-selection-handle`;
   var ALL_SEVERITIES = ["deprecation", "warning", "error"];
@@ -70633,7 +73403,7 @@ ${inheritanceCss}}
 
   // docs/App.jsx
   var import_jsx_runtime2 = __toESM(require_jsx_runtime());
-  var modules = [ClientSideRowModelModule, CustomFilterModule];
+  var modules = [ClientSideRowModelModule, TextFilterModule, CustomFilterModule];
   var BOOL_OPTIONS = {
     true: "Yes",
     false: "No"
@@ -70713,9 +73483,23 @@ ${inheritanceCss}}
       ],
       buildColumns: (applied) => [
         {
+          field: "task",
+          headerName: "Task",
+          width: 240,
+          filter: "agTextColumnFilter",
+          filterParams: {
+            filterOptions: ["contains", "startsWith", "equals"],
+            defaultOption: "contains",
+            trimInput: true,
+            debounceMs: 300,
+            caseSensitive: false
+          },
+          floatingFilter: applied.floating
+        },
+        {
           field: "status",
           headerName: "Status",
-          width: 340,
+          width: 240,
           filter: { component: SelectFilter, doesFilterPass: selectFilterDoesFilterPass },
           filterParams: { options: STATUS_OPTIONS },
           floatingFilter: applied.floating,
@@ -70726,7 +73510,7 @@ ${inheritanceCss}}
         {
           field: "priority",
           headerName: "Priority",
-          width: 340,
+          width: 240,
           filter: { component: MultiSelectFilter, doesFilterPass: multiSelectFilterDoesFilterPass },
           filterParams: { options: PRIORITY_OPTIONS },
           floatingFilter: applied.floating,
@@ -70742,7 +73526,7 @@ ${inheritanceCss}}
     }
   };
   var DEFAULT_OPTIONS = {
-    dataset: "fruit",
+    dataset: "task",
     floating: true,
     suppressFloatingFilterButton: true,
     inheritOptions: false
@@ -70994,7 +73778,7 @@ export default function App() {
         /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
           "iframe",
           {
-            height: "300",
+            height: "420",
             style: { width: "100%" },
             scrolling: "no",
             title: "react-aggrid-framework-components example",
