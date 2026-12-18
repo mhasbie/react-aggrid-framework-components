@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<meta name="description" content="Standalone demo for react-aggrid-framework-components">
+		<title>react-aggrid-framework-components Example</title>
+
+		<!-- Placeholder URL until react-aggrid-framework-components@1.0.0 is published. -->
+		<script type="importmap">
+		{
+			"imports": {
+				"react": "https://esm.sh/react@19.3.1",
+				"react/jsx-runtime": "https://esm.sh/react@19.3.1/jsx-runtime",
+				"react-dom": "https://esm.sh/react-dom@19.3.1?external=react",
+				"react-dom/client": "https://esm.sh/react-dom@19.3.1/client?external=react",
+				"ag-grid-community": "https://esm.sh/ag-grid-community@37.0.0?external=react,react-dom",
+				"ag-grid-react": "https://esm.sh/ag-grid-react@37.0.0?external=react,react-dom,ag-grid-community",
+				"react-bootstrap-typeahead": "https://esm.sh/react-bootstrap-typeahead@6.4.2?external=react,react-dom",
+				"react-aggrid-framework-components": "https://esm.sh/react-aggrid-framework-components@1.0.0?external=react,react-dom,ag-grid-community,ag-grid-react,react-bootstrap-typeahead"
+			}
+		}
+		</script>
+
+		<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet">
+		<link href="https://cdn.jsdelivr.net/npm/react-bootstrap-typeahead@6.4.2/css/Typeahead.css" rel="stylesheet">
+		<link href="https://cdn.jsdelivr.net/npm/react-bootstrap-typeahead@6.4.2/css/Typeahead.bs5.css" rel="stylesheet">
+		<style>
+			body {
+				font-family: Arial, Helvetica, sans-serif;
+				margin: 1rem;
+			}
+
+			.grid-container {
+				height: 300px;
+			}
+		</style>
+	</head>
+	<body>
+		<main class="container">
+			<h1 class="h3">react-aggrid-framework-components</h1>
+			<p>
+				Select and multi-select filters for AG Grid. Open a column's filter menu or use
+				the floating filters below the headers to filter the sample rows.
+			</p>
+			<div id="container"></div>
+		</main>
+
+		<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.28.4/babel.min.js"></script>
+		<script type="text/babel" data-type="module" data-presets="react">
+			import React, { useState } from 'react';
+			import { createRoot } from 'react-dom/client';
+			import { AgGridProvider, AgGridReact } from 'ag-grid-react';
+			import { ClientSideRowModelModule, CustomFilterModule, themeQuartz } from 'ag-grid-community';
+			import {
+				SelectFilter,
+				SelectFloatingFilter,
+				MultiSelectFilter,
+				MultiSelectFloatingFilter,
+				selectFilterDoesFilterPass,
+				multiSelectFilterDoesFilterPass,
+			} from 'react-aggrid-framework-components';
+
+			const modules = [ClientSideRowModelModule, CustomFilterModule];
+			const boolOptions = {
+				true: 'Yes',
+				false: 'No',
+			};
+			const fruitOptions = {
+				lemon: 'Lemon',
+				orange: 'Orange',
+				grapefruit: 'Grapefruit',
+				apple: 'Apple',
+				mangosteen: 'Mangosteen',
+				durian: 'Durian',
+			};
+
+			function App() {
+				const [columnDefs] = useState([
+					{
+						field: 'fruit',
+						headerName: 'Fruit',
+						filter: { component: MultiSelectFilter, doesFilterPass: multiSelectFilterDoesFilterPass },
+						filterParams: { options: fruitOptions },
+						floatingFilter: true,
+						floatingFilterComponent: MultiSelectFloatingFilter,
+						floatingFilterComponentParams: { options: fruitOptions },
+						suppressFloatingFilterButton: true,
+					},
+					{
+						field: 'citrus',
+						headerName: 'Citrus?',
+						valueFormatter: ({ value }) => boolOptions[value],
+						filter: { component: SelectFilter, doesFilterPass: selectFilterDoesFilterPass },
+						filterParams: { options: boolOptions },
+						floatingFilter: true,
+						floatingFilterComponent: SelectFloatingFilter,
+						floatingFilterComponentParams: { options: boolOptions },
+						suppressFloatingFilterButton: true,
+					},
+				]);
+				const [rowData] = useState([
+					{ fruit: 'lemon', citrus: true },
+					{ fruit: 'orange', citrus: true },
+					{ fruit: 'grapefruit', citrus: true },
+					{ fruit: 'apple', citrus: false },
+					{ fruit: 'mangosteen', citrus: false },
+					{ fruit: 'durian', citrus: false },
+				]);
+
+				return (
+					<AgGridProvider modules={modules}>
+						<div className="grid-container">
+							<AgGridReact
+								theme={themeQuartz}
+								rowData={rowData}
+								columnDefs={columnDefs}
+								enableFilterHandlers
+							/>
+						</div>
+					</AgGridProvider>
+				);
+			}
+
+			createRoot(document.getElementById('container')).render(<App />);
+		</script>
+	</body>
+</html>
