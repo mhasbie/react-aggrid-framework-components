@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AgGridProvider, AgGridReact } from 'ag-grid-react';
-import { ClientSideRowModelModule, CustomFilterModule, themeQuartz } from 'ag-grid-community';
+import { ClientSideRowModelModule, TextFilterModule, CustomFilterModule, themeQuartz } from 'ag-grid-community';
 import {
 	SelectFilter,
 	SelectFloatingFilter,
@@ -11,7 +11,7 @@ import {
 	multiSelectFilterDoesFilterPass,
 } from '../dist/react-aggrid-framework-components.esm.js';
 
-const modules = [ClientSideRowModelModule, CustomFilterModule];
+const modules = [ClientSideRowModelModule, TextFilterModule, CustomFilterModule];
 
 const BOOL_OPTIONS = {
 	true: 'Yes',
@@ -100,9 +100,23 @@ const DATASETS = {
 		],
 		buildColumns: (applied) => [
 			{
+				field: 'task',
+				headerName: 'Task',
+				width: 240,
+				filter: 'agTextColumnFilter',
+				filterParams: {
+					filterOptions: ['contains', 'startsWith', 'equals'],
+					defaultOption: 'contains',
+					trimInput: true,
+					debounceMs: 300,
+					caseSensitive: false,
+				},
+				floatingFilter: applied.floating,
+			},
+			{
 				field: 'status',
 				headerName: 'Status',
-				width: 340,
+				width: 240,
 				filter: { component: SelectFilter, doesFilterPass: selectFilterDoesFilterPass },
 				filterParams: { options: STATUS_OPTIONS },
 				floatingFilter: applied.floating,
@@ -113,7 +127,7 @@ const DATASETS = {
 			{
 				field: 'priority',
 				headerName: 'Priority',
-				width: 340,
+				width: 240,
 				filter: { component: MultiSelectFilter, doesFilterPass: multiSelectFilterDoesFilterPass },
 				filterParams: { options: PRIORITY_OPTIONS },
 				floatingFilter: applied.floating,
@@ -130,7 +144,7 @@ const DATASETS = {
 };
 
 const DEFAULT_OPTIONS = {
-	dataset: 'fruit',
+	dataset: 'task',
 	floating: true,
 	suppressFloatingFilterButton: true,
 	inheritOptions: false,
@@ -413,7 +427,7 @@ function App() {
 							<h2 className="h4">CodePen demo</h2>
 							<hr />
 							<iframe
-								height="300"
+								height="420"
 								style={{ width: '100%' }}
 								scrolling="no"
 								title="react-aggrid-framework-components example"

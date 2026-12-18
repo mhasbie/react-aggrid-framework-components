@@ -1,6 +1,6 @@
 {
   "name": "react-aggrid-framework-components",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Ag-Grid custom built framework components for ag-grid-react. Select, Multi-select filter components for Ag-Grid.",
   "main": "dist/react-aggrid-framework-components.cjs.js",
   "module": "dist/react-aggrid-framework-components.esm.js",
